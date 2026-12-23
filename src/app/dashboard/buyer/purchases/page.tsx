@@ -1,0 +1,110 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Download } from "lucide-react";
+import { toast } from "sonner";
+import { apiFetch } from "@/lib/api";
+import { TableSkeleton } from "@/components/shared/Skeletons";
+import EmptyState from "@/components/shared/EmptyState";
+
+interface PurchaseOrder {
+  _id: string;
+  finalAmount: number;
+  orderStatus: string;
+  items?: Array<{ productId?: string; title?: string }>;
+}
+
+export default function BuyerPurchasesPage() {
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    apiFetch<{ orders?: PurchaseOrder[] } | PurchaseOrder[]>(
+      "/api/orders/buyer/my-purchases",
+    )
+      .then((res) => {
+        if (!active) return;
+        setOrders(Array.isArray(res) ? res : res.orders || []);
+      })
+      .catch(() => active && setOrders([]))
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleDownload(orderId: string, productId?: string) {
+    if (!productId) {
+      toast.info("Asset file key unavailable for this order.", {
+        id: `dl-${orderId}`,
+      });
+      return;
+    }
+    toast.loading("Preparing secure download...", { id: `dl-${orderId}` });
+    try {
+      const res = await apiFetch<{ url?: string; downloadUrl?: string }>(
+        `/api/orders/${orderId}/download/${productId}`,
+      );
+      const url = res.url || res.downloadUrl;
+      if (url) window.open(url, "_blank", "noopener,noreferrer");
+      toast.success("Download ready.", { id: `dl-${orderId}` });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Download failed.", {
+        id: `dl-${orderId}`,
+      });
+    }
+  }
+
+  if (loading) return <TableSkeleton rows={5} cols={4} />;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl sm:text-3xl font-bold">My Purchases</h1>
+        <p className="text-sm text-[var(--text-muted)]">
+          Access verified orders and download your digital assets.
+        </p>
+      </div>
+
+      {orders.length === 0 ? (
+        <EmptyState
+          title="No purchases yet"
+          description="Completed orders will show up here with download access."
+        />
+      ) : (
+        <div className="space-y-3">
+          {orders.map((order) => (
+            <div
+              key={order._id}
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div>
+                <p className="font-mono text-xs text-[var(--text-muted)]">
+                  {order._id}
+                </p>
+                <p className="font-semibold">
+                  {order.items?.[0]?.title || "Digital Order"}
+                </p>
+                <p className="text-xs capitalize text-[var(--text-muted)]">
+                  {order.orderStatus} · $
+                  {(Number(order.finalAmount) || 0).toFixed(2)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  handleDownload(order._id, order.items?.[0]?.productId)
+                }
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white cursor-pointer"
+              >
+                <Download className="w-4 h-4" />
+                Download
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
