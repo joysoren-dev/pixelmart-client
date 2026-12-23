@@ -78,7 +78,7 @@ export default function RegisterPage() {
     try {
       await signIn.social({
         provider: "google",
-        callbackURL: "/dashboard/buyer",
+        callbackURL: `${window.location.origin}/dashboard/buyer`,
       });
     } catch {
       toast.error("Google sign-up failed. Please try again.");
