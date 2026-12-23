@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
   ShoppingBag,
@@ -68,13 +68,40 @@ const adminNav = [
   { href: "/dashboard/admin/reviews", label: "Reviews", icon: Star },
 ];
 
+function getDefaultRouteForRole(role: string) {
+  if (role === "admin") return "/dashboard/admin";
+  if (role === "seller") return "/dashboard/seller";
+  return "/dashboard/buyer";
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { data: session, isPending } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   const role =
     (session?.user as { role?: string } | undefined)?.role || "buyer";
+
+  const isAdminRoute = pathname.startsWith("/dashboard/admin");
+  const isSellerRoute = pathname.startsWith("/dashboard/seller");
+
+  const isAuthorized =
+    Boolean(session?.user) &&
+    (!isAdminRoute || role === "admin") &&
+    (!isSellerRoute || role === "seller" || role === "admin");
+
+  useEffect(() => {
+    if (isPending) return;
+    if (!session?.user) {
+      router.replace(`/login?callbackUrl=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    if (!isAuthorized) {
+      router.replace(getDefaultRouteForRole(role));
+    }
+  }, [isPending, session?.user, isAuthorized, role, pathname, router]);
+
   const navItems =
     role === "admin" ? adminNav : role === "seller" ? sellerNav : buyerNav;
 
@@ -143,8 +170,11 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         </aside>
 
         <section className="lg:col-span-9 min-w-0 space-y-6">
-          {isPending && <TableSkeleton rows={4} cols={4} />}
-          {children}
+          {isPending || !isAuthorized ? (
+            <TableSkeleton rows={4} cols={4} />
+          ) : (
+            children
+          )}
         </section>
       </div>
     </div>
