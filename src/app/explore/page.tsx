@@ -31,74 +31,80 @@ const SORT_OPTIONS = [
 const DEMO_PRODUCTS: ProductItem[] = [
   {
     _id: "demo-1",
-    title: "SaaS Dashboard UI Kit v4",
-    category: "UI Kits",
+    name: "SaaS Dashboard UI Kit v4",
+    shortDescription: "Production Figma components and dark/light tokens.",
+    categoryId: "ui-kits",
     price: 49,
     discountPrice: 29,
-    rating: 4.9,
+    averageRating: 4.9,
     totalSales: 310,
     fileType: "FIG",
     sellerName: "Studio Kumo",
     thumbnail: "",
-  } as ProductItem,
+  },
   {
     _id: "demo-2",
-    title: "Next.js Commerce Starter",
-    category: "Templates",
+    name: "Next.js Commerce Starter",
+    shortDescription: "App Router storefront template with checkout flow.",
+    categoryId: "templates",
     price: 79,
     discountPrice: 54,
-    rating: 4.8,
+    averageRating: 4.8,
     totalSales: 245,
     fileType: "ZIP",
     sellerName: "DevForge",
     thumbnail: "",
-  } as ProductItem,
+  },
   {
     _id: "demo-3",
-    title: "FMCG Pouch & Box Mockups",
-    category: "Packaging",
+    name: "FMCG Pouch & Box Mockups",
+    shortDescription: "High-resolution packaging scenes for print previews.",
+    categoryId: "packaging",
     price: 35,
-    rating: 4.7,
+    averageRating: 4.7,
     totalSales: 180,
     fileType: "PSD",
     sellerName: "Pulak Print Lab",
     thumbnail: "",
-  } as ProductItem,
+  },
   {
     _id: "demo-4",
-    title: "Stroke Line Icons (1,200+)",
-    category: "Icons",
+    name: "Stroke Line Icons (1,200+)",
+    shortDescription: "Consistent vector icon set for web and mobile.",
+    categoryId: "icons",
     price: 24,
-    rating: 4.6,
+    averageRating: 4.6,
     totalSales: 140,
     fileType: "FIG",
     sellerName: "GridCraft",
     thumbnail: "",
-  } as ProductItem,
+  },
   {
     _id: "demo-5",
-    title: "Product Copy & SEO Prompt Pack",
-    category: "Prompts",
+    name: "Product Copy & SEO Prompt Pack",
+    shortDescription: "Structured prompts for listings and landing pages.",
+    categoryId: "prompts",
     price: 19,
-    rating: 4.5,
+    averageRating: 4.5,
     totalSales: 95,
     fileType: "PDF",
     sellerName: "PromptWorks",
     thumbnail: "",
-  } as ProductItem,
+  },
   {
     _id: "demo-6",
-    title: "Design Tokens JSON Bundle",
-    category: "UI Kits",
+    name: "Design Tokens JSON Bundle",
+    shortDescription: "Multi-brand spacing, color, and typography tokens.",
+    categoryId: "ui-kits",
     price: 39,
     discountPrice: 25,
-    rating: 4.8,
+    averageRating: 4.8,
     totalSales: 162,
     fileType: "JSON",
     sellerName: "TokenLab",
     thumbnail: "",
-  } as ProductItem,
-];
+  },
+] as unknown as ProductItem[];
 
 function extractProducts(payload: unknown): {
   items: ProductItem[];
@@ -289,7 +295,7 @@ function ExploreContent() {
     if (urlSearch.trim()) {
       const q = urlSearch.trim().toLowerCase();
       list = list.filter((item) => {
-        const anyItem = item as Record<string, unknown>;
+        const anyItem = item as unknown as Record<string, unknown>;
         const title = String(anyItem.title || anyItem.name || "").toLowerCase();
         const desc = String(anyItem.description || "").toLowerCase();
         const cat = String(anyItem.category || "").toLowerCase();
@@ -308,7 +314,7 @@ function ExploreContent() {
     if (category !== "All") {
       list = list.filter(
         (item) =>
-          String(item.category || "").toLowerCase() === category.toLowerCase(),
+          String((item as unknown as Record<string, unknown>).category || item.categoryId || "").toLowerCase().includes(category.toLowerCase()),
       );
     }
 
@@ -316,7 +322,7 @@ function ExploreContent() {
       list = list.filter(
         (item) =>
           String(
-            (item as Record<string, unknown>).fileType || "",
+            (item as unknown as Record<string, unknown>).fileType || "",
           ).toUpperCase() === fileType,
       );
     }
@@ -336,7 +342,7 @@ function ExploreContent() {
 
     const minR = Number(minRating);
     if (minR > 0) {
-      list = list.filter((item) => Number(item.rating ?? 0) >= minR);
+      list = list.filter((item) => Number((item as unknown as Record<string, unknown>).averageRating ?? (item as unknown as Record<string, unknown>).rating ?? 0) >= minR);
     }
 
     if (sort === "price-asc") {
@@ -354,8 +360,8 @@ function ExploreContent() {
     } else if (sort === "popular") {
       list.sort(
         (a, b) =>
-          Number((b as Record<string, unknown>).totalSales ?? 0) -
-          Number((a as Record<string, unknown>).totalSales ?? 0),
+          Number((b as unknown as Record<string, unknown>).totalSales ?? 0) -
+          Number((a as unknown as Record<string, unknown>).totalSales ?? 0),
       );
     }
 
