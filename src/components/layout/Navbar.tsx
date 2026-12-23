@@ -44,10 +44,6 @@ export default function Navbar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
-
   const role = (session?.user as { role?: string } | undefined)?.role;
   const dashboardHref =
     role === "admin"
@@ -59,6 +55,7 @@ export default function Navbar() {
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
+    setMobileOpen(false);
     toast.loading("Signing out...", { id: "auth-logout" });
     try {
       await signOut();
@@ -224,6 +221,7 @@ export default function Navbar() {
                 <Link
                   key={item.href}
                   href={item.href}
+                  onClick={() => setMobileOpen(false)}
                   className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
                     pathname === item.href
                       ? "bg-[var(--bg-tint)] text-indigo-700 dark:text-indigo-300"
@@ -236,6 +234,7 @@ export default function Navbar() {
               <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2">
                 <Link
                   href="/checkout"
+                  onClick={() => setMobileOpen(false)}
                   className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] text-sm font-medium"
                 >
                   <ShoppingBag className="w-4 h-4" />
@@ -245,6 +244,7 @@ export default function Navbar() {
                   <>
                     <Link
                       href={dashboardHref}
+                      onClick={() => setMobileOpen(false)}
                       className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--bg-tint)] text-sm font-medium"
                     >
                       <LayoutDashboard className="w-4 h-4" />
@@ -262,12 +262,14 @@ export default function Navbar() {
                   <div className="grid grid-cols-2 gap-2">
                     <Link
                       href="/login"
+                      onClick={() => setMobileOpen(false)}
                       className="text-center px-4 py-2.5 rounded-xl border border-[var(--border-subtle)] text-sm font-medium"
                     >
                       Login
                     </Link>
                     <Link
                       href="/register"
+                      onClick={() => setMobileOpen(false)}
                       className="text-center px-4 py-2.5 rounded-xl bg-indigo-600 text-sm font-medium text-white"
                     >
                       Sign Up

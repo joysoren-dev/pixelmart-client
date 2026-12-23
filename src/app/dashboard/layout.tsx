@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -73,10 +73,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const { data: session, isPending } = useSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  useEffect(() => {
-    setDrawerOpen(false);
-  }, [pathname]);
-
   const role =
     (session?.user as { role?: string } | undefined)?.role || "buyer";
   const navItems =
@@ -132,6 +128,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => setDrawerOpen(false)}
                 className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
                   active
                     ? "bg-indigo-600 text-white shadow-xs"

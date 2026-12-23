@@ -18,16 +18,10 @@ export default function CheckoutPage() {
   const [applying, setApplying] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
 
-  const subtotal = cart.reduce((sum, entry) => {
-    const p = entry.product;
-    const price =
-      typeof p.discountPrice === "number" &&
-      p.discountPrice > 0 &&
-      p.discountPrice < p.price
-        ? p.discountPrice
-        : p.price;
-    return sum + price * entry.quantity;
-  }, 0);
+  const subtotal = cart.reduce(
+    (sum, item) => sum + (Number(item.price) || 0) * item.quantity,
+    0,
+  );
 
   const total = Math.max(0, subtotal - appliedDiscount);
 
@@ -71,9 +65,9 @@ export default function CheckoutPage() {
       const res = await apiFetch<{ url?: string }>("/api/orders/checkout", {
         method: "POST",
         body: JSON.stringify({
-          items: cart.map((c) => ({
-            productId: c.product._id,
-            quantity: c.quantity,
+          items: cart.map((item) => ({
+            productId: item.productId,
+            quantity: item.quantity,
           })),
           couponCode: appliedCode || undefined,
         }),
@@ -117,35 +111,28 @@ export default function CheckoutPage() {
       <div className="lg:col-span-7 space-y-4">
         <h1 className="text-2xl font-bold">Checkout ({cart.length})</h1>
         <div className="space-y-3">
-          {cart.map(({ product }) => {
-            const price =
-              typeof product.discountPrice === "number" &&
-              product.discountPrice > 0 &&
-              product.discountPrice < product.price
-                ? product.discountPrice
-                : product.price;
+          {cart.map((item) => {
+            const unitPrice = Number(item.price) || 0;
             return (
               <div
-                key={product._id}
+                key={item.productId}
                 className="flex items-center gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
               >
                 <img
-                  src={product.thumbnail}
-                  alt={product.name}
+                  src={item.thumbnail || "/placeholder.png"}
+                  alt={item.name}
                   className="w-20 h-14 rounded-xl object-cover bg-[var(--bg-tint)] shrink-0"
                 />
                 <div className="flex-1 min-w-0">
-                  <p className="font-semibold text-sm truncate">
-                    {product.name}
-                  </p>
+                  <p className="font-semibold text-sm truncate">{item.name}</p>
                   <p className="text-xs text-[var(--text-muted)]">
-                    ${price.toFixed(2)}
+                    ${unitPrice.toFixed(2)} × {item.quantity}
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeFromCart(product._id)}
-                  aria-label={`Remove ${product.name}`}
+                  onClick={() => removeFromCart(item.productId)}
+                  aria-label={`Remove ${item.name}`}
                   className="p-2 rounded-xl text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer transition"
                 >
                   <Trash2 className="w-4 h-4" />

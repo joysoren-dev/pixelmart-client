@@ -2,131 +2,194 @@
 
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
   useState,
   type ReactNode,
 } from "react";
-import { MotionConfig } from "framer-motion";
-import { Toaster, toast } from "sonner";
+import { Toaster } from "sonner";
 import type { ProductItem } from "@/lib/api";
 
-type ThemeMode = "light" | "dark";
+export type ThemeMode = "light" | "dark";
 
-export interface CartEntry {
-  product: ProductItem;
+export interface CartItem {
+  productId: string;
+  name: string;
+  price: number;
+  thumbnail?: string;
   quantity: number;
 }
 
 interface AppContextValue {
   theme: ThemeMode;
   toggleTheme: () => void;
-  cart: CartEntry[];
-  addToCart: (product: ProductItem) => void;
+  setThemeMode: (mode: ThemeMode) => void;
+  cart: CartItem[];
+  cartCount: number;
+  cartSubtotal: number;
+  addToCart: (product: ProductItem, quantity?: number) => void;
   removeFromCart: (productId: string) => void;
   clearCart: () => void;
-  cartCount: number;
 }
+
+const THEME_KEY = "pixelmart_theme";
+const CART_KEY = "pixelmart_cart";
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const CART_KEY = "pixelmart_cart_v1";
-const THEME_KEY = "pixelmart_theme_v1";
-
 function applyTheme(mode: ThemeMode) {
+  if (typeof document === "undefined") return;
   const root = document.documentElement;
+  if (mode === "dark") {
+    root.classList.add("dark");
+  } else {
+    root.classList.remove("dark");
+  }
   root.dataset.theme = mode;
-  root.classList.toggle("dark", mode === "dark");
-  root.style.colorScheme = mode;
 }
 
 export function AppProviders({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>("light");
-  const [cart, setCart] = useState<CartEntry[]>([]);
-  const [flash, setFlash] = useState(false);
+  const [cart, setCart] = useState<CartItem[]>([]);
 
   useEffect(() => {
-    const savedTheme =
-      (localStorage.getItem(THEME_KEY) as ThemeMode) || "light";
-    setTheme(savedTheme);
-    applyTheme(savedTheme);
+    const timer = setTimeout(() => {
+      const savedTheme =
+        (localStorage.getItem(THEME_KEY) as ThemeMode) || "light";
+      const nextTheme: ThemeMode = savedTheme === "dark" ? "dark" : "light";
+      setTheme(nextTheme);
+      applyTheme(nextTheme);
 
+      try {
+        const rawCart = localStorage.getItem(CART_KEY);
+        if (rawCart) {
+          const parsed = JSON.parse(rawCart);
+          if (Array.isArray(parsed)) {
+            setCart(parsed);
+          }
+        }
+      } catch {
+        // ignore malformed cart storage
+      }
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, []);
+
+  const setThemeMode = useCallback((mode: ThemeMode) => {
+    setTheme(mode);
+    applyTheme(mode);
     try {
-      const savedCart = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
-      if (Array.isArray(savedCart)) setCart(savedCart);
+      localStorage.setItem(THEME_KEY, mode);
     } catch {
-      setCart([]);
+      // ignore storage errors
     }
   }, []);
 
-  function syncCart(next: CartEntry[]) {
+  const toggleTheme = useCallback(() => {
+    setThemeMode(theme === "dark" ? "light" : "dark");
+  }, [theme, setThemeMode]);
+
+  const persistCart = useCallback((next: CartItem[]) => {
     setCart(next);
-    localStorage.setItem(CART_KEY, JSON.stringify(next));
-  }
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
-  function toggleTheme() {
-    const next: ThemeMode = theme === "light" ? "dark" : "light";
-    setTheme(next);
-    localStorage.setItem(THEME_KEY, next);
-    applyTheme(next);
-    setFlash(true);
-    window.setTimeout(() => setFlash(false), 180);
-  }
+  const addToCart = useCallback(
+    (product: ProductItem, quantity = 1) => {
+      const unitPrice = Number(product.discountPrice ?? product.price) || 0;
+      const existing = cart.find((item) => item.productId === product._id);
+      if (existing) {
+        const next = cart.map((item) =>
+          item.productId === product._id
+            ? { ...item, quantity: item.quantity + quantity }
+            : item,
+        );
+        persistCart(next);
+      } else {
+        persistCart([
+          ...cart,
+          {
+            productId: product._id,
+            name: product.name,
+            price: unitPrice,
+            thumbnail: product.thumbnail,
+            quantity,
+          },
+        ]);
+      }
+    },
+    [cart, persistCart],
+  );
 
-  function addToCart(product: ProductItem) {
-    const exists = cart.some((item) => item.product._id === product._id);
-    const next = exists ? cart : [...cart, { product, quantity: 1 }];
-    syncCart(next);
-    toast.success(
-      exists ? "Already in your cart." : `${product.name} added to cart.`,
-      { id: `cart-${product._id}` },
-    );
-  }
+  const removeFromCart = useCallback(
+    (productId: string) => {
+      persistCart(cart.filter((item) => item.productId !== productId));
+    },
+    [cart, persistCart],
+  );
 
-  function removeFromCart(productId: string) {
-    const next = cart.filter((item) => item.product._id !== productId);
-    syncCart(next);
-    toast.success("Removed from cart.", { id: `cart-remove-${productId}` });
-  }
-
-  function clearCart() {
-    syncCart([]);
-  }
+  const clearCart = useCallback(() => {
+    persistCart([]);
+  }, [persistCart]);
 
   const cartCount = useMemo(
     () => cart.reduce((sum, item) => sum + item.quantity, 0),
     [cart],
   );
 
+  const cartSubtotal = useMemo(
+    () => cart.reduce((sum, item) => sum + item.price * item.quantity, 0),
+    [cart],
+  );
+
+  const value = useMemo<AppContextValue>(
+    () => ({
+      theme,
+      toggleTheme,
+      setThemeMode,
+      cart,
+      cartCount,
+      cartSubtotal,
+      addToCart,
+      removeFromCart,
+      clearCart,
+    }),
+    [
+      theme,
+      toggleTheme,
+      setThemeMode,
+      cart,
+      cartCount,
+      cartSubtotal,
+      addToCart,
+      removeFromCart,
+      clearCart,
+    ],
+  );
+
   return (
-    <MotionConfig reducedMotion="user">
-      <AppContext.Provider
-        value={{
-          theme,
-          toggleTheme,
-          cart,
-          addToCart,
-          removeFromCart,
-          clearCart,
-          cartCount,
-        }}
-      >
-        {flash && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none fixed inset-0 z-[100] bg-indigo-500/10 transition-opacity duration-150"
-          />
-        )}
-        {children}
-        <Toaster richColors position="top-right" closeButton />
-      </AppContext.Provider>
-    </MotionConfig>
+    <AppContext.Provider value={value}>
+      {children}
+      <Toaster
+        position="top-right"
+        richColors
+        theme={theme === "dark" ? "dark" : "light"}
+      />
+    </AppContext.Provider>
   );
 }
 
 export function useApp() {
   const ctx = useContext(AppContext);
-  if (!ctx) throw new Error("useApp must be used inside AppProviders");
+  if (!ctx) {
+    throw new Error("useApp must be used within AppProviders");
+  }
   return ctx;
 }

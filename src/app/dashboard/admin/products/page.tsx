@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
-import ConfirmDialog from "@/components/shared/ConfirmDialog";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 interface AdminProduct extends ProductItem {
   status?: "pending" | "approved" | "rejected" | "archived";
