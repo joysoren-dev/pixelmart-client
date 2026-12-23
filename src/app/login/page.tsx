@@ -1,32 +1,31 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { Suspense, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "framer-motion";
 import {
-  User,
   Mail,
   Lock,
   Eye,
   EyeOff,
   Loader2,
   Sparkles,
-  Rocket,
-  CheckCircle2,
+  ShieldCheck,
+  Zap,
   ArrowRight,
 } from "lucide-react";
 import { toast } from "sonner";
-import { signUp, signIn } from "@/lib/auth-client";
+import { signIn } from "@/lib/auth-client";
 
-export default function RegisterPage() {
+function LoginForm() {
   const router = useRouter();
-  const [name, setName] = useState("");
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard/buyer";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
 
@@ -34,54 +33,42 @@ export default function RegisterPage() {
     e.preventDefault();
     if (loading || googleLoading) return;
 
-    if (password.length < 6) {
-      toast.error("Password must be at least 6 characters.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      toast.error("Passwords do not match.");
-      return;
-    }
-
     setLoading(true);
-    toast.loading("Creating your account...", { id: "auth-register" });
+    toast.loading("Signing you in...", { id: "auth-login" });
     try {
-      const res = await signUp.email({
-        name: name.trim(),
+      const res = await signIn.email({
         email: email.trim(),
         password,
       });
       if (res.error) {
-        toast.error(res.error.message || "Could not create account.", {
-          id: "auth-register",
+        toast.error(res.error.message || "Invalid email or password.", {
+          id: "auth-login",
         });
         return;
       }
-      toast.success("Account created! Welcome to PixelMart.", {
-        id: "auth-register",
-      });
-      router.push("/dashboard/buyer");
+      toast.success("Welcome back to PixelMart!", { id: "auth-login" });
+      router.push(callbackUrl);
       router.refresh();
     } catch {
-      toast.error("Registration failed. Please try again.", {
-        id: "auth-register",
-      });
+      toast.error("Sign in failed. Please try again.", { id: "auth-login" });
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleGoogleSignUp() {
+  async function handleGoogleSignIn() {
     if (googleLoading || loading) return;
     setGoogleLoading(true);
     try {
+      const fullCallback = callbackUrl.startsWith("http")
+        ? callbackUrl
+        : `${window.location.origin}${callbackUrl}`;
       await signIn.social({
         provider: "google",
-        callbackURL: `${window.location.origin}/dashboard/buyer`,
+        callbackURL: fullCallback,
       });
     } catch {
-      toast.error("Google sign-up failed. Please try again.");
+      toast.error("Google sign-in failed. Please try again.");
       setGoogleLoading(false);
     }
   }
@@ -111,23 +98,23 @@ export default function RegisterPage() {
 
             <div className="space-y-3 pt-6">
               <h2 className="text-3xl font-bold leading-tight">
-                Join the digital marketplace.
+                Welcome back to your workspace.
               </h2>
               <p className="text-sm text-indigo-100 leading-relaxed">
-                Buy production-ready assets or launch your own creator store to
-                keep 90% of every sale.
+                Access your purchases, manage your seller catalog, or oversee
+                marketplace operations.
               </p>
             </div>
           </div>
 
           <div className="relative space-y-3 text-sm text-indigo-50">
             <div className="flex items-center gap-3 rounded-2xl bg-white/10 backdrop-blur-sm p-3.5">
-              <CheckCircle2 className="w-5 h-5 text-emerald-200 shrink-0" />
-              <span>Free buyer account with instant checkout</span>
+              <ShieldCheck className="w-5 h-5 text-emerald-200 shrink-0" />
+              <span>Secure role-based dashboard access</span>
             </div>
             <div className="flex items-center gap-3 rounded-2xl bg-white/10 backdrop-blur-sm p-3.5">
-              <Rocket className="w-5 h-5 text-amber-200 shrink-0" />
-              <span>Upgrade to a seller anytime from your dashboard</span>
+              <Zap className="w-5 h-5 text-amber-200 shrink-0" />
+              <span>Instant access to downloads and earnings</span>
             </div>
           </div>
         </div>
@@ -137,26 +124,26 @@ export default function RegisterPage() {
           <div className="max-w-md w-full mx-auto space-y-5">
             <div className="space-y-1.5">
               <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                Get Started
+                Sign In
               </p>
               <h1 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-                Create your account
+                Log in to PixelMart
               </h1>
               <p className="text-sm text-[var(--text-muted)]">
-                Already have an account?{" "}
+                Don&apos;t have an account?{" "}
                 <Link
-                  href="/login"
+                  href="/register"
                   className="font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
                 >
-                  Sign in here
+                  Create one here
                 </Link>
               </p>
             </div>
 
-            {/* Google Sign-Up Button */}
+            {/* Google Sign-In Button */}
             <button
               type="button"
-              onClick={handleGoogleSignUp}
+              onClick={handleGoogleSignIn}
               disabled={googleLoading || loading}
               className="w-full h-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-tint)] text-sm font-medium text-[var(--text-primary)] inline-flex items-center justify-center gap-2.5 disabled:opacity-60 cursor-pointer transition"
             >
@@ -188,36 +175,15 @@ export default function RegisterPage() {
             <div className="relative flex items-center py-0.5">
               <div className="flex-grow border-t border-[var(--border-subtle)]" />
               <span className="shrink mx-3 text-xs uppercase tracking-wider text-[var(--text-muted)]">
-                or register with email
+                or sign in with email
               </span>
               <div className="flex-grow border-t border-[var(--border-subtle)]" />
             </div>
 
-            <form onSubmit={handleSubmit} className="space-y-3.5">
+            <form onSubmit={handleSubmit} className="space-y-4">
               <div className="space-y-1">
                 <label
-                  htmlFor="reg-name"
-                  className="text-sm font-medium text-[var(--text-primary)]"
-                >
-                  Full name
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="reg-name"
-                    type="text"
-                    required
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Joy Soren"
-                    className="w-full h-11 pl-10 pr-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1">
-                <label
-                  htmlFor="reg-email"
+                  htmlFor="login-email"
                   className="text-sm font-medium text-[var(--text-primary)]"
                 >
                   Email address
@@ -225,7 +191,7 @@ export default function RegisterPage() {
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="reg-email"
+                    id="login-email"
                     type="email"
                     required
                     value={email}
@@ -238,7 +204,7 @@ export default function RegisterPage() {
 
               <div className="space-y-1">
                 <label
-                  htmlFor="reg-password"
+                  htmlFor="login-password"
                   className="text-sm font-medium text-[var(--text-primary)]"
                 >
                   Password
@@ -246,13 +212,12 @@ export default function RegisterPage() {
                 <div className="relative">
                   <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="reg-password"
+                    id="login-password"
                     type={showPassword ? "text" : "password"}
                     required
-                    minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
+                    placeholder="Enter your password"
                     className="w-full h-11 pl-10 pr-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
                   />
                   <button
@@ -272,44 +237,6 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label
-                  htmlFor="reg-confirm"
-                  className="text-sm font-medium text-[var(--text-primary)]"
-                >
-                  Confirm password
-                </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    id="reg-confirm"
-                    type={showConfirm ? "text" : "password"}
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter your password"
-                    className="w-full h-11 pl-10 pr-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-500 transition"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirm((prev) => !prev)}
-                    aria-label={
-                      showConfirm
-                        ? "Hide confirm password"
-                        : "Show confirm password"
-                    }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer transition"
-                  >
-                    {showConfirm ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
               <button
                 type="submit"
                 disabled={loading || googleLoading}
@@ -318,11 +245,11 @@ export default function RegisterPage() {
                 {loading ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Creating account...
+                    Signing in...
                   </>
                 ) : (
                   <>
-                    Create Account
+                    Sign In
                     <ArrowRight className="w-4 h-4" />
                   </>
                 )}
@@ -332,5 +259,19 @@ export default function RegisterPage() {
         </div>
       </motion.div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[calc(100vh-4.5rem)] flex items-center justify-center">
+          <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }
