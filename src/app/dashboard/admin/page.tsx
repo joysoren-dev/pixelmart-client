@@ -1,136 +1,226 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Users, ShoppingBag, DollarSign, ShieldCheck } from "lucide-react";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  CartesianGrid,
-} from "recharts";
+import { Ban, CheckCircle2 } from "lucide-react";
+import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
-import { useApp } from "@/components/providers/AppProviders";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
-interface AdminStats {
-  totalUsers?: number;
-  totalProducts?: number;
-  totalRevenue?: number;
-  pendingSellers?: number;
-  monthlyRevenue?: Array<{ label: string; revenue: number }>;
+interface AdminUser {
+  _id: string;
+  id?: string;
+  name: string;
+  email: string;
+  role: "buyer" | "seller" | "admin";
+  status?: "active" | "blocked";
 }
 
-export default function AdminOverviewPage() {
-  const { theme } = useApp();
-  const [stats, setStats] = useState<AdminStats>({});
+export default function AdminUsersPage() {
+  const [users, setUsers] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
+  const [target, setTarget] = useState<AdminUser | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
-    apiFetch<AdminStats>("/api/admin/stats")
-      .then((res) => active && setStats(res || {}))
-      .catch(() => active && setStats({}))
+    apiFetch<{ data?: AdminUser[]; users?: AdminUser[] } | AdminUser[]>(
+      "/api/admin/users",
+    )
+      .then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res) ? res : res?.data || res?.users || [];
+        setUsers(list);
+      })
+      .catch(() => active && setUsers([]))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
   }, []);
 
+  async function handleRoleChange(userId: string, role: AdminUser["role"]) {
+    toast.loading("Updating role...", { id: `role-${userId}` });
+    try {
+      await apiFetch(`/api/admin/users/${userId}/role`, {
+        method: "PATCH",
+        body: JSON.stringify({ role }),
+      });
+      setUsers((prev) =>
+        prev.map((u) => ((u._id || u.id) === userId ? { ...u, role } : u)),
+      );
+      toast.success("User role updated.", { id: `role-${userId}` });
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update role.",
+        {
+          id: `role-${userId}`,
+        },
+      );
+    }
+  }
+
+  async function handleConfirmStatus() {
+    if (!target) return;
+    const userId = target._id || target.id;
+    if (!userId) return;
+
+    const currentStatus = target.status || "active";
+    const nextStatus = currentStatus === "blocked" ? "active" : "blocked";
+
+    setBusy(true);
+    toast.loading(
+      nextStatus === "blocked" ? "Blocking user..." : "Activating user...",
+      { id: `status-${userId}` },
+    );
+    try {
+      await apiFetch(`/api/admin/users/${userId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setUsers((prev) =>
+        prev.map((u) =>
+          (u._id || u.id) === userId ? { ...u, status: nextStatus } : u,
+        ),
+      );
+      toast.success(
+        nextStatus === "blocked" ? "User blocked." : "User activated.",
+        { id: `status-${userId}` },
+      );
+      setTarget(null);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to update status.",
+        {
+          id: `status-${userId}`,
+        },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (loading) return <TableSkeleton rows={5} cols={4} />;
-
-  const isDark = theme === "dark";
-  const barColor = isDark ? "#818cf8" : "#4f46e5";
-  const gridColor = isDark ? "#243056" : "#e2e8f0";
-  const axisColor = isDark ? "#94a3b8" : "#475569";
-  const chartData = stats.monthlyRevenue || [];
-
-  const cards = [
-    {
-      label: "Total Users",
-      value: stats.totalUsers ?? 0,
-      icon: Users,
-      tone: "text-indigo-600 dark:text-indigo-400",
-    },
-    {
-      label: "Catalog Items",
-      value: stats.totalProducts ?? 0,
-      icon: ShoppingBag,
-      tone: "text-cyan-600 dark:text-cyan-400",
-    },
-    {
-      label: "Platform Revenue",
-      value: `$${(Number(stats.totalRevenue) || 0).toFixed(2)}`,
-      icon: DollarSign,
-      tone: "text-emerald-600 dark:text-emerald-400",
-    },
-    {
-      label: "Pending Sellers",
-      value: stats.pendingSellers ?? 0,
-      icon: ShieldCheck,
-      tone: "text-amber-500",
-    },
-  ];
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl sm:text-3xl font-bold">Admin Overview</h1>
+        <h1 className="text-2xl sm:text-3xl font-bold">Users</h1>
         <p className="text-sm text-[var(--text-muted)]">
-          Platform KPIs, revenue trends, and moderation queue summary.
+          Manage roles and account access across buyers, sellers, and admins.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {cards.map((c) => {
-          const Icon = c.icon;
-          return (
-            <div
-              key={c.label}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-2"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[var(--text-muted)]">
-                  {c.label}
-                </span>
-                <Icon className={`w-4 h-4 ${c.tone}`} />
-              </div>
-              <p className="text-2xl font-bold">{c.value}</p>
-            </div>
-          );
-        })}
-      </div>
+      {users.length === 0 ? (
+        <EmptyState
+          title="No users found"
+          description="Registered accounts will appear here once loaded from the database."
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-[var(--border-subtle)] text-xs uppercase text-[var(--text-muted)]">
+              <tr>
+                <th className="px-5 py-3">User</th>
+                <th className="px-5 py-3">Role</th>
+                <th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border-subtle)]">
+              {users.map((u) => {
+                const userId = u._id || u.id || u.email;
+                const currentStatus = u.status || "active";
+                const isBlocked = currentStatus === "blocked";
 
-      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
-        <h2 className="text-base font-semibold">Monthly Revenue</h2>
-        {chartData.length === 0 ? (
-          <EmptyState
-            title="No revenue analytics yet"
-            description="Completed orders will populate monthly revenue aggregation charts."
-          />
-        ) : (
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chartData}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
-                <XAxis dataKey="label" stroke={axisColor} fontSize={12} />
-                <YAxis stroke={axisColor} fontSize={12} />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: isDark ? "#121931" : "#ffffff",
-                    borderColor: gridColor,
-                    borderRadius: "12px",
-                  }}
-                />
-                <Bar dataKey="revenue" fill={barColor} radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
+                return (
+                  <tr key={userId}>
+                    <td className="px-5 py-4">
+                      <p className="font-medium text-[var(--text-primary)]">
+                        {u.name}
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {u.email}
+                      </p>
+                    </td>
+                    <td className="px-5 py-4">
+                      <select
+                        value={u.role || "buyer"}
+                        onChange={(e) =>
+                          handleRoleChange(
+                            userId,
+                            e.target.value as AdminUser["role"],
+                          )
+                        }
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs capitalize text-[var(--text-primary)]"
+                      >
+                        <option value="buyer">Buyer</option>
+                        <option value="seller">Seller</option>
+                        <option value="admin">Admin</option>
+                      </select>
+                    </td>
+                    <td className="px-5 py-4 capitalize">
+                      <span
+                        className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
+                          isBlocked
+                            ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                            : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                        }`}
+                      >
+                        {currentStatus}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => setTarget(u)}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                          isBlocked
+                            ? "border border-emerald-500/30 text-emerald-600 hover:bg-emerald-500/10"
+                            : "border border-rose-500/30 text-rose-600 hover:bg-rose-500/10"
+                        }`}
+                      >
+                        {isBlocked ? (
+                          <>
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Unblock
+                          </>
+                        ) : (
+                          <>
+                            <Ban className="w-3.5 h-3.5" />
+                            Block
+                          </>
+                        )}
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={Boolean(target)}
+        title={
+          (target?.status || "active") === "blocked"
+            ? "Unblock user?"
+            : "Block user?"
+        }
+        description={
+          target
+            ? `${target.name} (${target.email}) will immediately lose or regain API access.`
+            : ""
+        }
+        confirmLabel={
+          (target?.status || "active") === "blocked" ? "Unblock" : "Block"
+        }
+        loading={busy}
+        onCancel={() => setTarget(null)}
+        onConfirm={handleConfirmStatus}
+      />
     </div>
   );
 }

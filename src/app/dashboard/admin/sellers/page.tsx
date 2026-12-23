@@ -9,6 +9,7 @@ import EmptyState from "@/components/shared/EmptyState";
 
 interface SellerApp {
   _id: string;
+  id?: string;
   name: string;
   email: string;
   sellerApplication?: {
@@ -22,15 +23,19 @@ interface SellerApp {
 export default function AdminSellersPage() {
   const [apps, setApps] = useState<SellerApp[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ applications?: SellerApp[] } | SellerApp[]>(
+    apiFetch<{ data?: SellerApp[]; applications?: SellerApp[] } | SellerApp[]>(
       "/api/admin/seller-applications",
     )
       .then((res) => {
         if (!active) return;
-        setApps(Array.isArray(res) ? res : res.applications || []);
+        const list = Array.isArray(res)
+          ? res
+          : res?.data || res?.applications || [];
+        setApps(list);
       })
       .catch(() => active && setApps([]))
       .finally(() => active && setLoading(false));
@@ -39,9 +44,16 @@ export default function AdminSellersPage() {
     };
   }, []);
 
-  async function handleReview(userId: string, status: "approved" | "rejected") {
+  async function handleReview(
+    app: SellerApp,
+    decision: "approved" | "rejected",
+  ) {
+    const userId = app._id || app.id;
+    if (!userId || busyId) return;
+
+    setBusyId(userId);
     toast.loading(
-      status === "approved"
+      decision === "approved"
         ? "Approving seller..."
         : "Rejecting application...",
       { id: `seller-app-${userId}` },
@@ -49,26 +61,28 @@ export default function AdminSellersPage() {
     try {
       await apiFetch(`/api/admin/seller-applications/${userId}`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ decision }),
       });
       setApps((prev) =>
         prev.map((a) =>
-          a._id === userId
+          (a._id || a.id) === userId
             ? {
                 ...a,
-                sellerApplication: { ...a.sellerApplication, status },
+                sellerApplication: { ...a.sellerApplication, status: decision },
               }
             : a,
         ),
       );
       toast.success(
-        status === "approved" ? "Seller approved." : "Application rejected.",
+        decision === "approved" ? "Seller approved." : "Application rejected.",
         { id: `seller-app-${userId}` },
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Action failed.", {
         id: `seller-app-${userId}`,
       });
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -91,10 +105,13 @@ export default function AdminSellersPage() {
       ) : (
         <div className="space-y-3">
           {apps.map((app) => {
+            const userId = app._id || app.id || app.email;
             const currentStatus = app.sellerApplication?.status || "pending";
+            const isBusy = busyId === userId;
+
             return (
               <div
-                key={app._id}
+                key={userId}
                 className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-center justify-between gap-4"
               >
                 <div className="space-y-1">
@@ -119,16 +136,18 @@ export default function AdminSellersPage() {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => handleReview(app._id, "approved")}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white cursor-pointer"
+                    disabled={isBusy || currentStatus === "approved"}
+                    onClick={() => handleReview(app, "approved")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-xs font-medium text-white cursor-pointer"
                   >
                     <Check className="w-3.5 h-3.5" />
                     Approve
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleReview(app._id, "rejected")}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-500/30 text-rose-600 hover:bg-rose-500/10 text-xs font-medium cursor-pointer"
+                    disabled={isBusy || currentStatus === "rejected"}
+                    onClick={() => handleReview(app, "rejected")}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-rose-500/30 text-rose-600 hover:bg-rose-500/10 disabled:opacity-50 text-xs font-medium cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                     Reject
