@@ -1,0 +1,248 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ShoppingBag, Heart, Star, Download, ArrowRight } from "lucide-react";
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  Tooltip,
+  CartesianGrid,
+} from "recharts";
+import { apiFetch } from "@/lib/api";
+import { TableSkeleton } from "@/components/shared/Skeletons";
+import EmptyState from "@/components/shared/EmptyState";
+
+interface PurchaseOrder {
+  _id: string;
+  finalAmount: number;
+  orderStatus: string;
+  createdAt: string;
+  items?: Array<{ title?: string; price?: number }>;
+}
+
+interface BuyerStatsResponse {
+  orders?: PurchaseOrder[];
+  wishlistCount?: number;
+  reviewsCount?: number;
+  totalSpent?: number;
+}
+
+export default function BuyerDashboardPage() {
+  const [loading, setLoading] = useState(true);
+  const [orders, setOrders] = useState<PurchaseOrder[]>([]);
+  const [wishlistCount, setWishlistCount] = useState(0);
+  const [reviewsCount, setReviewsCount] = useState(0);
+  const [totalSpent, setTotalSpent] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const [purchasesRes, wishlistRes, reviewsRes] =
+          await Promise.allSettled([
+            apiFetch<BuyerStatsResponse | PurchaseOrder[]>(
+              "/api/orders/buyer/my-purchases",
+            ),
+            apiFetch<{ products?: unknown[]; wishlist?: unknown[] }>(
+              "/api/users/wishlist",
+            ),
+            apiFetch<{ reviews?: unknown[] } | unknown[]>(
+              "/api/reviews/buyer/my-reviews",
+            ),
+          ]);
+
+        if (!active) return;
+
+        let orderList: PurchaseOrder[] = [];
+        if (purchasesRes.status === "fulfilled") {
+          const val = purchasesRes.value;
+          orderList = Array.isArray(val) ? val : val.orders || [];
+        }
+
+        const wishList =
+          wishlistRes.status === "fulfilled"
+            ? wishlistRes.value.products || wishlistRes.value.wishlist || []
+            : [];
+
+        const revList =
+          reviewsRes.status === "fulfilled"
+            ? Array.isArray(reviewsRes.value)
+              ? reviewsRes.value
+              : reviewsRes.value.reviews || []
+            : [];
+
+        const spent = orderList.reduce(
+          (sum, o) => sum + (Number(o.finalAmount) || 0),
+          0,
+        );
+
+        setOrders(orderList);
+        setWishlistCount(wishList.length);
+        setReviewsCount(revList.length);
+        setTotalSpent(spent);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  if (loading) {
+    return <TableSkeleton rows={5} cols={4} />;
+  }
+
+  const chartData = orders.slice(0, 6).map((o, idx) => ({
+    label: `#${idx + 1}`,
+    amount: Number(o.finalAmount) || 0,
+  }));
+
+  const stats = [
+    {
+      label: "Purchases",
+      value: orders.length,
+      icon: ShoppingBag,
+      tone: "text-indigo-600 dark:text-indigo-400",
+    },
+    {
+      label: "Total Spent",
+      value: `$${totalSpent.toFixed(2)}`,
+      icon: Download,
+      tone: "text-cyan-600 dark:text-cyan-400",
+    },
+    {
+      label: "Wishlist",
+      value: wishlistCount,
+      icon: Heart,
+      tone: "text-rose-600 dark:text-rose-400",
+    },
+    {
+      label: "Reviews",
+      value: reviewsCount,
+      icon: Star,
+      tone: "text-amber-500",
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold">Buyer Overview</h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Track your orders, downloads, saved wishlist items, and reviews.
+          </p>
+        </div>
+        <Link
+          href="/explore"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white transition"
+        >
+          Browse Assets <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {stats.map((s) => {
+          const Icon = s.icon;
+          return (
+            <div
+              key={s.label}
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[var(--text-muted)]">
+                  {s.label}
+                </span>
+                <Icon className={`w-4 h-4 ${s.tone}`} />
+              </div>
+              <p className="text-2xl font-bold">{s.value}</p>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+        <h2 className="text-base font-semibold">Recent Order Spend</h2>
+        {chartData.length === 0 ? (
+          <EmptyState
+            title="No purchases yet"
+            description="Complete a checkout to see order spend analytics and instant downloads here."
+            action={
+              <Link
+                href="/explore"
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-sm font-medium text-white"
+              >
+                Explore Products
+              </Link>
+            }
+          />
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={chartData}>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="var(--border-subtle)"
+                />
+                <XAxis
+                  dataKey="label"
+                  stroke="var(--text-muted)"
+                  fontSize={12}
+                />
+                <YAxis stroke="var(--text-muted)" fontSize={12} />
+                <Tooltip />
+                <Bar dataKey="amount" fill="#4f46e5" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </div>
+
+      {orders.length > 0 && (
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+          <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
+            <h2 className="text-base font-semibold">Recent Orders</h2>
+            <Link
+              href="/dashboard/buyer/purchases"
+              className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              All purchases
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="bg-[var(--bg-tint)] text-[var(--text-muted)] text-xs uppercase">
+                <tr>
+                  <th className="px-5 py-3">Order ID</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {orders.slice(0, 5).map((order) => (
+                  <tr key={order._id}>
+                    <td className="px-5 py-3.5 font-mono text-xs">
+                      {order._id}
+                    </td>
+                    <td className="px-5 py-3.5 capitalize">
+                      {order.orderStatus}
+                    </td>
+                    <td className="px-5 py-3.5 font-semibold">
+                      ${(Number(order.finalAmount) || 0).toFixed(2)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
