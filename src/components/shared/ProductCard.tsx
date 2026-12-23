@@ -1,0 +1,142 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { motion } from "framer-motion";
+import { Heart, ShoppingBag, Star } from "lucide-react";
+import { toast } from "sonner";
+import type { ProductItem } from "@/lib/api";
+import { useApp } from "@/components/providers/AppProviders";
+
+interface ProductCardProps {
+  product: ProductItem;
+  rank?: number;
+  initialWishlisted?: boolean;
+}
+
+export default function ProductCard({
+  product,
+  rank,
+  initialWishlisted = false,
+}: ProductCardProps) {
+  const { addToCart } = useApp();
+  const [wishlisted, setWishlisted] = useState(initialWishlisted);
+  const [toggling, setToggling] = useState(false);
+
+  const hasDiscount =
+    typeof product.discountPrice === "number" &&
+    product.discountPrice > 0 &&
+    product.discountPrice < product.price;
+  const price = hasDiscount ? product.discountPrice! : product.price;
+
+  function handleWishlist() {
+    if (toggling) return;
+    setToggling(true);
+    const next = !wishlisted;
+    setWishlisted(next);
+    toast.success(next ? "Saved in Wishlist" : "Removed from Wishlist", {
+      id: `wishlist-${product._id}`,
+    });
+    setToggling(false);
+  }
+
+  return (
+    <motion.article
+      whileHover={{ y: -5 }}
+      transition={{ duration: 0.22 }}
+      className="group flex flex-col h-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden shadow-xs hover:shadow-lg hover:border-indigo-500/40 transition"
+    >
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--bg-tint)]">
+        <Link href={`/products/${product._id}`} className="block w-full h-full">
+          <img
+            src={product.thumbnail}
+            alt={product.name}
+            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+          />
+        </Link>
+
+        {typeof rank === "number" && (
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-rose-600 text-white text-xs font-semibold shadow-sm">
+            #{rank} Trending
+          </span>
+        )}
+
+        {!rank && (product.categoryName || product.fileType) && (
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[var(--bg-surface)]/90 backdrop-blur-md border border-[var(--border-subtle)] text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+            {product.categoryName || product.fileType}
+          </span>
+        )}
+
+        <motion.button
+          type="button"
+          whileTap={{ scale: 0.9 }}
+          onClick={handleWishlist}
+          aria-pressed={wishlisted}
+          aria-label={wishlisted ? "Saved in Wishlist" : "Add to Wishlist"}
+          className={`absolute top-3 right-3 p-2 rounded-xl border backdrop-blur-md cursor-pointer transition ${
+            wishlisted
+              ? "bg-rose-600 border-rose-500 text-white"
+              : "bg-[var(--bg-surface)]/85 border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-rose-600"
+          }`}
+        >
+          <Heart className={`w-4 h-4 ${wishlisted ? "fill-current" : ""}`} />
+        </motion.button>
+      </div>
+
+      <div className="flex flex-col flex-1 p-4 sm:p-5 gap-3">
+        <div className="space-y-1">
+          <Link
+            href={`/products/${product._id}`}
+            className="block text-base font-semibold text-[var(--text-primary)] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition line-clamp-1"
+          >
+            {product.name}
+          </Link>
+          <p className="text-xs text-[var(--text-muted)] line-clamp-2">
+            {product.shortDescription}
+          </p>
+        </div>
+
+        <div className="mt-auto pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between">
+          <div className="flex items-center gap-1 text-xs text-amber-500">
+            <Star className="w-3.5 h-3.5 fill-current" />
+            <span className="font-semibold text-[var(--text-primary)]">
+              {(product.averageRating ?? 4.9).toFixed(1)}
+            </span>
+            <span className="text-[var(--text-muted)]">
+              ({product.reviewCount ?? 0})
+            </span>
+          </div>
+
+          <div className="flex items-baseline gap-1.5">
+            {hasDiscount && (
+              <span className="text-xs line-through text-[var(--text-muted)]">
+                ${product.price.toFixed(2)}
+              </span>
+            )}
+            <span className="text-lg font-bold text-[var(--text-primary)]">
+              ${price.toFixed(2)}
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <Link
+            href={`/products/${product._id}`}
+            className="inline-flex items-center justify-center h-10 rounded-xl border border-[var(--border-subtle)] text-xs sm:text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-tint)] transition"
+          >
+            Details
+          </Link>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.96 }}
+            onClick={() => addToCart(product)}
+            className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-medium text-white cursor-pointer transition"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" />
+            Add Cart
+          </motion.button>
+        </div>
+      </div>
+    </motion.article>
+  );
+}
