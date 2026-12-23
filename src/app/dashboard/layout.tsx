@@ -82,14 +82,6 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
   const navItems =
     role === "admin" ? adminNav : role === "seller" ? sellerNav : buyerNav;
 
-  if (isPending) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10">
-        <TableSkeleton rows={6} cols={4} />
-      </div>
-    );
-  }
-
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
       <div className="flex items-center justify-between gap-3 mb-6 lg:hidden">
@@ -124,9 +116,13 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               {role} portal
             </p>
-            <p className="text-sm font-semibold truncate">
-              {session?.user?.name || "Member"}
-            </p>
+            {isPending ? (
+              <div className="h-4 w-28 mt-1 rounded bg-[var(--bg-tint)] animate-pulse" />
+            ) : (
+              <p className="text-sm font-semibold truncate">
+                {session?.user?.name || "Member"}
+              </p>
+            )}
           </div>
 
           {navItems.map((item) => {
@@ -150,6 +146,7 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
         </aside>
 
         <section className="lg:col-span-9 min-w-0 space-y-6">
+          {isPending && <TableSkeleton rows={4} cols={4} />}
           {children}
         </section>
       </div>

@@ -13,6 +13,7 @@ import {
   CartesianGrid,
 } from "recharts";
 import { apiFetch } from "@/lib/api";
+import { useApp } from "@/components/providers/AppProviders";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
 
@@ -32,6 +33,7 @@ interface BuyerStatsResponse {
 }
 
 export default function BuyerDashboardPage() {
+  const { theme } = useApp();
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [wishlistCount, setWishlistCount] = useState(0);
@@ -40,6 +42,7 @@ export default function BuyerDashboardPage() {
 
   useEffect(() => {
     let active = true;
+
     async function load() {
       try {
         const [purchasesRes, wishlistRes, reviewsRes] =
@@ -88,6 +91,7 @@ export default function BuyerDashboardPage() {
         if (active) setLoading(false);
       }
     }
+
     load();
     return () => {
       active = false;
@@ -97,6 +101,11 @@ export default function BuyerDashboardPage() {
   if (loading) {
     return <TableSkeleton rows={5} cols={4} />;
   }
+
+  const isDark = theme === "dark";
+  const barColor = isDark ? "#818cf8" : "#4f46e5";
+  const gridColor = isDark ? "#243056" : "#e2e8f0";
+  const axisColor = isDark ? "#94a3b8" : "#475569";
 
   const chartData = orders.slice(0, 6).map((o, idx) => ({
     label: `#${idx + 1}`,
@@ -186,18 +195,17 @@ export default function BuyerDashboardPage() {
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="var(--border-subtle)"
+                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
+                <XAxis dataKey="label" stroke={axisColor} fontSize={12} />
+                <YAxis stroke={axisColor} fontSize={12} />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: isDark ? "#121931" : "#ffffff",
+                    borderColor: gridColor,
+                    borderRadius: "12px",
+                  }}
                 />
-                <XAxis
-                  dataKey="label"
-                  stroke="var(--text-muted)"
-                  fontSize={12}
-                />
-                <YAxis stroke="var(--text-muted)" fontSize={12} />
-                <Tooltip />
-                <Bar dataKey="amount" fill="#4f46e5" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="amount" fill={barColor} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
