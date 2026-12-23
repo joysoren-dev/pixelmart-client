@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowLeft, Heart, ShoppingBag, Star, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
+import { findDemoProduct } from "@/lib/demo-products";
 import { useApp } from "@/components/providers/AppProviders";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import EmptyState from "@/components/shared/EmptyState";
@@ -14,6 +15,7 @@ export default function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const { addToCart } = useApp();
   const [product, setProduct] = useState<ProductItem | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [wishlisted, setWishlisted] = useState(false);
 
@@ -30,8 +32,17 @@ export default function ProductDetailsPage() {
             ? data.product
             : (data as ProductItem);
         setProduct(item);
+        setIsDemo(false);
       } catch {
-        if (active) setProduct(null);
+        if (!active) return;
+        const demoItem = id ? findDemoProduct(id) : undefined;
+        if (demoItem) {
+          setProduct(demoItem);
+          setIsDemo(true);
+        } else {
+          setProduct(null);
+          setIsDemo(false);
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -97,12 +108,23 @@ export default function ProductDetailsPage() {
 
         <div className="lg:col-span-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-5">
           <div className="space-y-2">
-            <span className="inline-block px-2.5 py-1 rounded-lg bg-[var(--bg-tint)] text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-              {product.categoryName || product.fileType || "Digital Asset"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-block px-2.5 py-1 rounded-lg bg-[var(--bg-tint)] text-xs font-semibold text-indigo-700 dark:text-indigo-300">
+                {product.categoryName || product.fileType || "Digital Asset"}
+              </span>
+              {isDemo && (
+                <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-medium">
+                  Sample preview
+                </span>
+              )}
+            </div>
             <h1 className="text-2xl font-bold">{product.name}</h1>
             <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              {product.fullDescription || product.shortDescription}
+              {product.fullDescription ||
+                (
+                  product as unknown as Record<string, unknown>
+                ).description?.toString() ||
+                product.shortDescription}
             </p>
           </div>
 
