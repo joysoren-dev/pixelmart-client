@@ -19,9 +19,12 @@ export default function PaymentSuccessPage() {
     async function verify() {
       try {
         await apiFetch(
-          `/api/orders/verify?session_id=${encodeURIComponent(sessionId!)}`,
+          `/api/payments/verify-session?session_id=${encodeURIComponent(sessionId!)}`,
         );
-        if (active) setVerified(true);
+        if (active) {
+          setVerified(true);
+          setError("");
+        }
       } catch (err) {
         if (active) {
           setError(
@@ -55,7 +58,9 @@ export default function PaymentSuccessPage() {
           ? "Verifying payment..."
           : error
             ? "Payment verification pending"
-            : "Payment Successful"}
+            : verified
+              ? "Payment Successful"
+              : "Payment Successful"}
       </h1>
 
       <p className="text-sm text-[var(--text-muted)]">
