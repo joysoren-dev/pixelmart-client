@@ -9,6 +9,15 @@ import { useApp } from "@/components/providers/AppProviders";
 import { apiFetch } from "@/lib/api";
 import EmptyState from "@/components/shared/EmptyState";
 
+interface CheckoutResponse {
+  url?: string;
+  checkoutUrl?: string;
+  data?: {
+    url?: string;
+    checkoutUrl?: string;
+  };
+}
+
 export default function CheckoutPage() {
   const { cart, removeFromCart, clearCart } = useApp();
   const [showCoupon, setShowCoupon] = useState(false);
@@ -31,15 +40,17 @@ export default function CheckoutPage() {
     setApplying(true);
     toast.loading("Validating coupon...", { id: "coupon-apply" });
     try {
-      const res = await apiFetch<{ discountAmount?: number; code?: string }>(
-        "/api/coupons/validate",
-        {
-          method: "POST",
-          body: JSON.stringify({ code: couponCode.trim(), subtotal }),
-        },
-      );
-      setAppliedDiscount(Number(res.discountAmount) || 0);
-      setAppliedCode(res.code || couponCode.trim().toUpperCase());
+      const res = await apiFetch<{
+        discountAmount?: number;
+        code?: string;
+        data?: { discountAmount?: number; code?: string };
+      }>("/api/coupons/validate", {
+        method: "POST",
+        body: JSON.stringify({ code: couponCode.trim(), subtotal }),
+      });
+      const payload = res?.data ?? res;
+      setAppliedDiscount(Number(payload?.discountAmount) || 0);
+      setAppliedCode(payload?.code || couponCode.trim().toUpperCase());
       toast.success("Coupon applied.", { id: "coupon-apply" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Invalid coupon code.", {
@@ -62,19 +73,29 @@ export default function CheckoutPage() {
     setCheckingOut(true);
     toast.loading("Creating checkout session...", { id: "stripe-checkout" });
     try {
-      const res = await apiFetch<{ url?: string }>("/api/orders/checkout", {
-        method: "POST",
-        body: JSON.stringify({
-          items: cart.map((item) => ({
-            productId: item.productId,
-            quantity: item.quantity,
-          })),
-          couponCode: appliedCode || undefined,
-        }),
-      });
-      if (res.url) {
+      const res = await apiFetch<CheckoutResponse>(
+        "/api/payments/create-checkout-session",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            items: cart.map((item) => ({
+              productId: item.productId,
+              quantity: item.quantity,
+            })),
+            couponCode: appliedCode || undefined,
+          }),
+        },
+      );
+
+      const checkoutUrl =
+        res?.url ||
+        res?.checkoutUrl ||
+        res?.data?.url ||
+        res?.data?.checkoutUrl;
+
+      if (checkoutUrl) {
         clearCart();
-        window.location.href = res.url;
+        window.location.href = checkoutUrl;
         return;
       }
       toast.success("Order placed successfully.", { id: "stripe-checkout" });
