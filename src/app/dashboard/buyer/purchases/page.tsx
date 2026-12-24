@@ -73,15 +73,33 @@ export default function BuyerPurchasesPage() {
       const res = await apiFetch<{
         url?: string;
         downloadUrl?: string;
-        data?: { url?: string; downloadUrl?: string };
+        message?: string;
+        data?: {
+          url?: string;
+          downloadUrl?: string;
+          fileUrl?: string;
+          orderId?: string;
+          productId?: string;
+        };
       }>(`/api/orders/${orderId}/download/${productId}`);
+
       const url =
         res?.url ||
         res?.downloadUrl ||
         res?.data?.url ||
-        res?.data?.downloadUrl;
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-      toast.success("Download ready.", { id: `dl-${orderId}` });
+        res?.data?.downloadUrl ||
+        res?.data?.fileUrl;
+
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+        toast.success("Download ready.", { id: `dl-${orderId}` });
+        return;
+      }
+
+      toast.info(
+        res?.message || "Download authorized, but no file URL is attached yet.",
+        { id: `dl-${orderId}` },
+      );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Download failed.", {
         id: `dl-${orderId}`,
@@ -107,35 +125,45 @@ export default function BuyerPurchasesPage() {
         />
       ) : (
         <div className="space-y-3">
-          {orders.map((order) => (
-            <div
-              key={order._id}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-center justify-between gap-4"
-            >
-              <div>
-                <p className="font-mono text-xs text-[var(--text-muted)]">
-                  {order._id}
-                </p>
-                <p className="font-semibold">
-                  {order.items?.[0]?.title || "Digital Order"}
-                </p>
-                <p className="text-xs capitalize text-[var(--text-muted)]">
-                  {order.orderStatus} · $
-                  {(Number(order.finalAmount) || 0).toFixed(2)}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  handleDownload(order._id, order.items?.[0]?.productId)
-                }
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white cursor-pointer"
+          {orders.map((order) => {
+            const isCompleted = order.orderStatus === "completed";
+            return (
+              <div
+                key={order._id}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-center justify-between gap-4"
               >
-                <Download className="w-4 h-4" />
-                Download
-              </button>
-            </div>
-          ))}
+                <div>
+                  <p className="font-mono text-xs text-[var(--text-muted)]">
+                    {order._id}
+                  </p>
+                  <p className="font-semibold">
+                    {order.items?.[0]?.title || "Digital Order"}
+                  </p>
+                  <p className="text-xs capitalize text-[var(--text-muted)]">
+                    {order.orderStatus} · $
+                    {(Number(order.finalAmount) || 0).toFixed(2)}
+                  </p>
+                </div>
+
+                {isCompleted ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDownload(order._id, order.items?.[0]?.productId)
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white cursor-pointer"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download
+                  </button>
+                ) : (
+                  <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                    Awaiting payment
+                  </span>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
     </div>
