@@ -19,17 +19,60 @@ import EmptyState from "@/components/shared/EmptyState";
 
 interface PurchaseOrder {
   _id: string;
-  finalAmount: number;
-  orderStatus: string;
-  createdAt: string;
+  finalAmount?: number;
+  totalAmount?: number;
+  amount?: number;
+  orderStatus?: string;
+  status?: string;
+  createdAt?: string;
   items?: Array<{ title?: string; price?: number }>;
 }
 
-interface BuyerStatsResponse {
-  orders?: PurchaseOrder[];
-  wishlistCount?: number;
-  reviewsCount?: number;
-  totalSpent?: number;
+type OrdersResponse =
+  | PurchaseOrder[]
+  | {
+      orders?: PurchaseOrder[];
+      purchases?: PurchaseOrder[];
+      data?:
+        | PurchaseOrder[]
+        | { orders?: PurchaseOrder[]; purchases?: PurchaseOrder[] };
+    };
+
+type WishlistResponse =
+  | unknown[]
+  | {
+      products?: unknown[];
+      wishlist?: unknown[];
+      data?: unknown[] | { products?: unknown[]; wishlist?: unknown[] };
+    };
+
+type ReviewsResponse =
+  | unknown[]
+  | {
+      reviews?: unknown[];
+      data?: unknown[] | { reviews?: unknown[] };
+    };
+
+function extractArray<T>(res: unknown, keys: string[]): T[] {
+  if (Array.isArray(res)) return res as T[];
+  if (!res || typeof res !== "object") return [];
+
+  const obj = res as Record<string, unknown>;
+  for (const key of keys) {
+    if (Array.isArray(obj[key])) return obj[key] as T[];
+  }
+
+  if (obj.data) {
+    if (Array.isArray(obj.data)) return obj.data as T[];
+    if (typeof obj.data === "object") {
+      const dataObj = obj.data as Record<string, unknown>;
+      for (const key of keys) {
+        if (Array.isArray(dataObj[key])) return dataObj[key] as T[];
+      }
+    }
+  }
+
+  return [];
 }
 
 export default function BuyerDashboardPage() {
@@ -47,39 +90,34 @@ export default function BuyerDashboardPage() {
       try {
         const [purchasesRes, wishlistRes, reviewsRes] =
           await Promise.allSettled([
-            apiFetch<BuyerStatsResponse | PurchaseOrder[]>(
-              "/api/orders/buyer/my-purchases",
-            ),
-            apiFetch<{ products?: unknown[]; wishlist?: unknown[] }>(
-              "/api/users/wishlist",
-            ),
-            apiFetch<{ reviews?: unknown[] } | unknown[]>(
-              "/api/reviews/buyer/my-reviews",
-            ),
+            apiFetch<OrdersResponse>("/api/orders/buyer/my-purchases"),
+            apiFetch<WishlistResponse>("/api/users/wishlist"),
+            apiFetch<ReviewsResponse>("/api/reviews/buyer/my-reviews"),
           ]);
 
         if (!active) return;
 
-        let orderList: PurchaseOrder[] = [];
-        if (purchasesRes.status === "fulfilled") {
-          const val = purchasesRes.value;
-          orderList = Array.isArray(val) ? val : val.orders || [];
-        }
+        const orderList =
+          purchasesRes.status === "fulfilled"
+            ? extractArray<PurchaseOrder>(purchasesRes.value, [
+                "orders",
+                "purchases",
+              ])
+            : [];
 
         const wishList =
           wishlistRes.status === "fulfilled"
-            ? wishlistRes.value.products || wishlistRes.value.wishlist || []
+            ? extractArray<unknown>(wishlistRes.value, ["products", "wishlist"])
             : [];
 
         const revList =
           reviewsRes.status === "fulfilled"
-            ? Array.isArray(reviewsRes.value)
-              ? reviewsRes.value
-              : reviewsRes.value.reviews || []
+            ? extractArray<unknown>(reviewsRes.value, ["reviews"])
             : [];
 
         const spent = orderList.reduce(
-          (sum, o) => sum + (Number(o.finalAmount) || 0),
+          (sum, o) =>
+            sum + (Number(o.finalAmount ?? o.totalAmount ?? o.amount) || 0),
           0,
         );
 
@@ -109,7 +147,7 @@ export default function BuyerDashboardPage() {
 
   const chartData = orders.slice(0, 6).map((o, idx) => ({
     label: `#${idx + 1}`,
-    amount: Number(o.finalAmount) || 0,
+    amount: Number(o.finalAmount ?? o.totalAmount ?? o.amount) || 0,
   }));
 
   const stats = [
@@ -239,10 +277,17 @@ export default function BuyerDashboardPage() {
                       {order._id}
                     </td>
                     <td className="px-5 py-3.5 capitalize">
-                      {order.orderStatus}
+                      {order.orderStatus || order.status || "completed"}
                     </td>
                     <td className="px-5 py-3.5 font-semibold">
-                      ${(Number(order.finalAmount) || 0).toFixed(2)}
+                      $
+                      {(
+                        Number(
+                          order.finalAmount ??
+                            order.totalAmount ??
+                            order.amount,
+                        ) || 0
+                      ).toFixed(2)}
                     </td>
                   </tr>
                 ))}
