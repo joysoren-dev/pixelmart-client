@@ -14,18 +14,35 @@ interface PurchaseOrder {
   items?: Array<{ productId?: string; title?: string }>;
 }
 
+type PurchasesResponse =
+  | PurchaseOrder[]
+  | {
+      orders?: PurchaseOrder[];
+      data?:
+        | PurchaseOrder[]
+        | {
+            orders?: PurchaseOrder[];
+          };
+    };
+
+function extractOrders(res: PurchasesResponse): PurchaseOrder[] {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.orders)) return res.orders;
+  if (Array.isArray(res?.data)) return res.data;
+  if (res?.data && Array.isArray(res.data.orders)) return res.data.orders;
+  return [];
+}
+
 export default function BuyerPurchasesPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ orders?: PurchaseOrder[] } | PurchaseOrder[]>(
-      "/api/orders/buyer/my-purchases",
-    )
+    apiFetch<PurchasesResponse>("/api/orders/buyer/my-purchases")
       .then((res) => {
         if (!active) return;
-        setOrders(Array.isArray(res) ? res : res.orders || []);
+        setOrders(extractOrders(res));
       })
       .catch(() => active && setOrders([]))
       .finally(() => active && setLoading(false));
@@ -43,10 +60,16 @@ export default function BuyerPurchasesPage() {
     }
     toast.loading("Preparing secure download...", { id: `dl-${orderId}` });
     try {
-      const res = await apiFetch<{ url?: string; downloadUrl?: string }>(
-        `/api/orders/${orderId}/download/${productId}`,
-      );
-      const url = res.url || res.downloadUrl;
+      const res = await apiFetch<{
+        url?: string;
+        downloadUrl?: string;
+        data?: { url?: string; downloadUrl?: string };
+      }>(`/api/orders/${orderId}/download/${productId}`);
+      const url =
+        res?.url ||
+        res?.downloadUrl ||
+        res?.data?.url ||
+        res?.data?.downloadUrl;
       if (url) window.open(url, "_blank", "noopener,noreferrer");
       toast.success("Download ready.", { id: `dl-${orderId}` });
     } catch (err) {
