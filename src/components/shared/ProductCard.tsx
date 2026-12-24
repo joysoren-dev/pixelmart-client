@@ -5,7 +5,7 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Heart, ShoppingBag, Star } from "lucide-react";
 import { toast } from "sonner";
-import type { ProductItem } from "@/lib/api";
+import { apiFetch, type ProductItem } from "@/lib/api";
 import { useApp } from "@/components/providers/AppProviders";
 
 interface ProductCardProps {
@@ -46,15 +46,28 @@ export default function ProductCard({
     product.discountPrice < product.price;
   const price = hasDiscount ? product.discountPrice! : product.price;
 
-  function handleWishlist() {
+  async function handleWishlist() {
     if (toggling) return;
     setToggling(true);
-    const next = !wishlisted;
+    const prev = wishlisted;
+    const next = !prev;
     setWishlisted(next);
-    toast.success(next ? "Saved in Wishlist" : "Removed from Wishlist", {
-      id: `wishlist-${product._id}`,
-    });
-    setToggling(false);
+
+    try {
+      await apiFetch(`/api/users/wishlist/${product._id}`, {
+        method: "POST",
+      });
+      toast.success(next ? "Saved in Wishlist" : "Removed from Wishlist", {
+        id: `wishlist-${product._id}`,
+      });
+    } catch (err) {
+      setWishlisted(prev);
+      const message =
+        err instanceof Error ? err.message : "Failed to update wishlist";
+      toast.error(message, { id: `wishlist-${product._id}` });
+    } finally {
+      setToggling(false);
+    }
   }
 
   return (
@@ -91,6 +104,7 @@ export default function ProductCard({
           type="button"
           whileTap={{ scale: 0.9 }}
           onClick={handleWishlist}
+          disabled={toggling}
           aria-pressed={wishlisted}
           aria-label={wishlisted ? "Saved in Wishlist" : "Add to Wishlist"}
           className={`absolute top-3 right-3 p-2 rounded-xl border backdrop-blur-md cursor-pointer transition ${
