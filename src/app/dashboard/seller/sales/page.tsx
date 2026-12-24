@@ -8,10 +8,30 @@ import EmptyState from "@/components/shared/EmptyState";
 interface SaleRow {
   _id: string;
   title?: string;
-  grossSale: number;
+  productTitle?: string;
+  grossSale?: number;
+  total?: number;
+  amount?: number;
   commission?: number;
   netEarnings?: number;
   createdAt?: string;
+}
+
+type SalesResponse =
+  | SaleRow[]
+  | {
+      sales?: SaleRow[];
+      data?: SaleRow[] | { sales?: SaleRow[] };
+    };
+
+function extractSales(res: SalesResponse): SaleRow[] {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.sales)) return res.sales;
+  if (Array.isArray(res?.data)) return res.data;
+  if (res?.data && !Array.isArray(res.data) && Array.isArray(res.data.sales)) {
+    return res.data.sales;
+  }
+  return [];
 }
 
 export default function SellerSalesPage() {
@@ -22,11 +42,9 @@ export default function SellerSalesPage() {
     let active = true;
     async function load() {
       try {
-        const res = await apiFetch<{ sales?: SaleRow[] } | SaleRow[]>(
-          "/api/orders/seller/sales",
-        );
+        const res = await apiFetch<SalesResponse>("/api/orders/seller/sales");
         if (!active) return;
-        setSales(Array.isArray(res) ? res : res.sales || []);
+        setSales(extractSales(res));
       } catch {
         if (active) setSales([]);
       } finally {
@@ -69,7 +87,8 @@ export default function SellerSalesPage() {
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {sales.map((row) => {
-                  const gross = Number(row.grossSale) || 0;
+                  const gross =
+                    Number(row.grossSale ?? row.total ?? row.amount) || 0;
                   const fee =
                     typeof row.commission === "number"
                       ? row.commission
@@ -81,7 +100,7 @@ export default function SellerSalesPage() {
                   return (
                     <tr key={row._id}>
                       <td className="px-5 py-4 font-medium">
-                        {row.title || row._id}
+                        {row.title || row.productTitle || row._id}
                       </td>
                       <td className="px-5 py-4">${gross.toFixed(2)}</td>
                       <td className="px-5 py-4 text-[var(--text-muted)]">
