@@ -28,31 +28,6 @@ interface PurchaseOrder {
   items?: Array<{ title?: string; price?: number }>;
 }
 
-type OrdersResponse =
-  | PurchaseOrder[]
-  | {
-      orders?: PurchaseOrder[];
-      purchases?: PurchaseOrder[];
-      data?:
-        | PurchaseOrder[]
-        | { orders?: PurchaseOrder[]; purchases?: PurchaseOrder[] };
-    };
-
-type WishlistResponse =
-  | unknown[]
-  | {
-      products?: unknown[];
-      wishlist?: unknown[];
-      data?: unknown[] | { products?: unknown[]; wishlist?: unknown[] };
-    };
-
-type ReviewsResponse =
-  | unknown[]
-  | {
-      reviews?: unknown[];
-      data?: unknown[] | { reviews?: unknown[] };
-    };
-
 function extractArray<T>(res: unknown, keys: string[]): T[] {
   if (Array.isArray(res)) return res as T[];
   if (!res || typeof res !== "object") return [];
@@ -90,9 +65,9 @@ export default function BuyerDashboardPage() {
       try {
         const [purchasesRes, wishlistRes, reviewsRes] =
           await Promise.allSettled([
-            apiFetch<OrdersResponse>("/api/orders/buyer/my-purchases"),
-            apiFetch<WishlistResponse>("/api/users/wishlist"),
-            apiFetch<ReviewsResponse>("/api/reviews/buyer/my-reviews"),
+            apiFetch<unknown>("/api/orders/buyer/my-purchases"),
+            apiFetch<unknown>("/api/users/wishlist"),
+            apiFetch<unknown>("/api/reviews/buyer/my-reviews"),
           ]);
 
         if (!active) return;
@@ -100,6 +75,7 @@ export default function BuyerDashboardPage() {
         const orderList =
           purchasesRes.status === "fulfilled"
             ? extractArray<PurchaseOrder>(purchasesRes.value, [
+                "items",
                 "orders",
                 "purchases",
               ])
@@ -107,12 +83,16 @@ export default function BuyerDashboardPage() {
 
         const wishList =
           wishlistRes.status === "fulfilled"
-            ? extractArray<unknown>(wishlistRes.value, ["products", "wishlist"])
+            ? extractArray<unknown>(wishlistRes.value, [
+                "items",
+                "products",
+                "wishlist",
+              ])
             : [];
 
         const revList =
           reviewsRes.status === "fulfilled"
-            ? extractArray<unknown>(reviewsRes.value, ["reviews"])
+            ? extractArray<unknown>(reviewsRes.value, ["items", "reviews"])
             : [];
 
         const spent = orderList.reduce(
