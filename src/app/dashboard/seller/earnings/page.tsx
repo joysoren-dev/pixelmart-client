@@ -1,4 +1,3 @@
-// src/app/dashboard/seller/earnings/page.tsx
 "use client";
 
 import { useEffect, useState } from "react";
@@ -7,8 +6,38 @@ import { TableSkeleton } from "@/components/shared/Skeletons";
 
 interface EarningsData {
   grossSales?: number;
+  gross?: number;
   commission?: number;
+  fee?: number;
   netEarnings?: number;
+  net?: number;
+}
+
+type EarningsResponse =
+  | EarningsData
+  | {
+      earnings?: EarningsData;
+      data?: EarningsData | { earnings?: EarningsData };
+    };
+
+function extractEarnings(
+  res: EarningsResponse | null | undefined,
+): EarningsData {
+  if (!res || typeof res !== "object") return {};
+  if ("earnings" in res && res.earnings && typeof res.earnings === "object") {
+    return res.earnings;
+  }
+  if ("data" in res && res.data && typeof res.data === "object") {
+    if (
+      "earnings" in res.data &&
+      res.data.earnings &&
+      typeof res.data.earnings === "object"
+    ) {
+      return res.data.earnings;
+    }
+    return res.data as EarningsData;
+  }
+  return res as EarningsData;
 }
 
 export default function SellerEarningsPage() {
@@ -17,8 +46,8 @@ export default function SellerEarningsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<EarningsData>("/api/orders/seller/earnings")
-      .then((res) => active && setData(res || {}))
+    apiFetch<EarningsResponse>("/api/orders/seller/earnings")
+      .then((res) => active && setData(extractEarnings(res)))
       .catch(() => active && setData({}))
       .finally(() => active && setLoading(false));
     return () => {
@@ -28,13 +57,12 @@ export default function SellerEarningsPage() {
 
   if (loading) return <TableSkeleton rows={3} cols={3} />;
 
-  const gross = Number(data.grossSales) || 0;
+  const gross = Number(data.grossSales ?? data.gross) || 0;
+  const rawCommission = data.commission ?? data.fee;
   const commission =
-    typeof data.commission === "number" ? data.commission : gross * 0.1;
-  const net =
-    typeof data.netEarnings === "number"
-      ? data.netEarnings
-      : gross - commission;
+    typeof rawCommission === "number" ? rawCommission : gross * 0.1;
+  const rawNet = data.netEarnings ?? data.net;
+  const net = typeof rawNet === "number" ? rawNet : gross - commission;
 
   return (
     <div className="space-y-6">
