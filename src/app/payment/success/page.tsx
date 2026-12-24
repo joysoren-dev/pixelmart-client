@@ -18,9 +18,10 @@ export default function PaymentSuccessPage() {
     let active = true;
     async function verify() {
       try {
-        await apiFetch(
-          `/api/payments/verify-session?session_id=${encodeURIComponent(sessionId!)}`,
-        );
+        await apiFetch("/api/payments/verify-session", {
+          method: "POST",
+          body: JSON.stringify({ sessionId }),
+        });
         if (active) {
           setVerified(true);
           setError("");
