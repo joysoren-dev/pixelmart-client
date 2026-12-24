@@ -66,7 +66,9 @@ export default function SellerProductsPage() {
     let active = true;
     async function load() {
       try {
-        const res = await apiFetch<ProductsResponse>("/api/products/my");
+        const res = await apiFetch<ProductsResponse>(
+          "/api/products/seller/my-products",
+        );
         if (!active) return;
         setProducts(extractProducts(res));
       } catch {
