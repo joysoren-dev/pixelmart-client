@@ -9,10 +9,17 @@ import type { ProductItem } from "@/lib/api";
 import { useApp } from "@/components/providers/AppProviders";
 
 interface ProductCardProps {
-  product: ProductItem;
+  product: ProductItem & {
+    imageUrl?: string;
+    title?: string;
+    images?: string[];
+  };
   rank?: number;
   initialWishlisted?: boolean;
 }
+
+const FALLBACK_THUMBNAIL =
+  "https://images.unsplash.com/photo-1558655146-9f40138edfeb?w=1200&q=80";
 
 export default function ProductCard({
   product,
@@ -22,6 +29,16 @@ export default function ProductCard({
   const { addToCart } = useApp();
   const [wishlisted, setWishlisted] = useState(initialWishlisted);
   const [toggling, setToggling] = useState(false);
+
+  const imageSrc =
+    product.thumbnail ||
+    product.imageUrl ||
+    (Array.isArray(product.images) ? product.images[0] : "") ||
+    FALLBACK_THUMBNAIL;
+
+  const displayName = product.name || product.title || "Untitled Asset";
+
+  const [imgSrc, setImgSrc] = useState(imageSrc);
 
   const hasDiscount =
     typeof product.discountPrice === "number" &&
@@ -49,8 +66,11 @@ export default function ProductCard({
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--bg-tint)]">
         <Link href={`/products/${product._id}`} className="block w-full h-full">
           <img
-            src={product.thumbnail}
-            alt={product.name}
+            src={imgSrc}
+            alt={displayName}
+            onError={() => {
+              if (imgSrc !== FALLBACK_THUMBNAIL) setImgSrc(FALLBACK_THUMBNAIL);
+            }}
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         </Link>
@@ -89,7 +109,7 @@ export default function ProductCard({
             href={`/products/${product._id}`}
             className="block text-base font-semibold text-[var(--text-primary)] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition line-clamp-1"
           >
-            {product.name}
+            {displayName}
           </Link>
           <p className="text-xs text-[var(--text-muted)] line-clamp-2">
             {product.shortDescription}
