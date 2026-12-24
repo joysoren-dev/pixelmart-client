@@ -8,19 +8,21 @@ import { apiFetch } from "@/lib/api";
 
 export default function AddSellerProductPage() {
   const router = useRouter();
-  const [name, setName] = useState("");
-  const [categoryName, setCategoryName] = useState("UI Kits");
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("UI Kits");
   const [fileType, setFileType] = useState("Figma + Tailwind");
   const [price, setPrice] = useState("");
   const [discountPrice, setDiscountPrice] = useState("");
-  const [thumbnail, setThumbnail] = useState("");
+  const [stock, setStock] = useState("100");
+  const [imageUrl, setImageUrl] = useState("");
+  const [downloadUrl, setDownloadUrl] = useState("");
   const [shortDescription, setShortDescription] = useState("");
-  const [fullDescription, setFullDescription] = useState("");
+  const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!name.trim() || !price || submitting) return;
+    if (!title.trim() || !price || submitting) return;
     setSubmitting(true);
     toast.loading("Submitting product for review...", { id: "add-product" });
 
@@ -28,14 +30,16 @@ export default function AddSellerProductPage() {
       await apiFetch("/api/products", {
         method: "POST",
         body: JSON.stringify({
-          name: name.trim(),
-          categoryName,
-          fileType: fileType.trim(),
+          title: title.trim(),
+          category,
+          fileType: fileType.trim() || undefined,
           price: Number(price),
           discountPrice: discountPrice ? Number(discountPrice) : undefined,
-          thumbnail: thumbnail.trim(),
-          shortDescription: shortDescription.trim(),
-          fullDescription: fullDescription.trim() || shortDescription.trim(),
+          stock: Number(stock) || 100,
+          imageUrl: imageUrl.trim() || undefined,
+          downloadUrl: downloadUrl.trim() || undefined,
+          shortDescription: shortDescription.trim() || undefined,
+          description: description.trim() || shortDescription.trim(),
         }),
       });
       toast.success("Product saved as Pending for admin approval.", {
@@ -72,13 +76,13 @@ export default function AddSellerProductPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-[var(--text-muted)]">
-            Product Name
+            Product Title
           </label>
           <input
             type="text"
             required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
             placeholder="Aurora Design System"
             className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
           />
@@ -89,8 +93,8 @@ export default function AddSellerProductPage() {
             Category
           </label>
           <select
-            value={categoryName}
-            onChange={(e) => setCategoryName(e.target.value)}
+            value={category}
+            onChange={(e) => setCategory(e.target.value)}
             className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
           >
             <option value="UI Kits">UI Kits</option>
@@ -98,6 +102,7 @@ export default function AddSellerProductPage() {
             <option value="Packaging">Packaging</option>
             <option value="Icons">Icons</option>
             <option value="Prompts">Prompts</option>
+            <option value="Accessories">Accessories</option>
           </select>
         </div>
 
@@ -134,27 +139,56 @@ export default function AddSellerProductPage() {
 
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-[var(--text-muted)]">
-            File Format
+            Stock / License Qty
           </label>
           <input
-            type="text"
-            value={fileType}
-            onChange={(e) => setFileType(e.target.value)}
-            placeholder="Figma, ZIP, SVG"
+            type="number"
+            min="1"
+            step="1"
+            required
+            value={stock}
+            onChange={(e) => setStock(e.target.value)}
+            placeholder="100"
             className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
           />
         </div>
 
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-[var(--text-muted)]">
-            Thumbnail URL
+            File Format
+          </label>
+          <input
+            type="text"
+            value={fileType}
+            onChange={(e) => setFileType(e.target.value)}
+            placeholder="Figma, ZIP, PDF, SVG"
+            className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[var(--text-muted)]">
+            Preview Image URL
+          </label>
+          <input
+            type="url"
+            value={imageUrl}
+            onChange={(e) => setImageUrl(e.target.value)}
+            placeholder="https://res.cloudinary.com/..."
+            className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-[var(--text-muted)]">
+            Download / Asset URL
           </label>
           <input
             type="url"
             required
-            value={thumbnail}
-            onChange={(e) => setThumbnail(e.target.value)}
-            placeholder="https://res.cloudinary.com/..."
+            value={downloadUrl}
+            onChange={(e) => setDownloadUrl(e.target.value)}
+            placeholder="https://.../asset.zip or dummy.pdf"
             className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
           />
         </div>
@@ -180,8 +214,8 @@ export default function AddSellerProductPage() {
         </label>
         <textarea
           rows={4}
-          value={fullDescription}
-          onChange={(e) => setFullDescription(e.target.value)}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
           placeholder="Included files, license details, and usage notes..."
           className="w-full p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
         />
