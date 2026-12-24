@@ -6,7 +6,6 @@ import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 interface AdminReview {
   _id: string;
@@ -27,10 +26,13 @@ export default function AdminReviewsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ reviews?: AdminReview[] } | AdminReview[]>("/api/admin/reviews")
+    apiFetch<{ data?: AdminReview[]; reviews?: AdminReview[] } | AdminReview[]>(
+      "/api/admin/reviews",
+    )
       .then((res) => {
         if (!active) return;
-        setReviews(Array.isArray(res) ? res : res.reviews || []);
+        const list = Array.isArray(res) ? res : res?.data || res?.reviews || [];
+        setReviews(list);
       })
       .catch(() => active && setReviews([]))
       .finally(() => active && setLoading(false));
@@ -44,9 +46,12 @@ export default function AdminReviewsPage() {
     setBusy(true);
     toast.loading("Removing review...", { id: `rev-mod-${target._id}` });
     try {
-      await apiFetch(`/api/admin/reviews/${target._id}/remove`, {
+      await apiFetch(`/api/admin/reviews/${target._id}/moderate`, {
         method: "PATCH",
-        body: JSON.stringify({ moderationReason: reason.trim() }),
+        body: JSON.stringify({
+          isRemovedByAdmin: true,
+          moderationReason: reason.trim(),
+        }),
       });
       setReviews((prev) =>
         prev.map((r) =>
@@ -156,8 +161,7 @@ export default function AdminReviewsPage() {
               <button
                 type="button"
                 disabled={!reason.trim() || busy}
-                onClick={() => setReason((prev) => prev)}
-                onClickCapture={handleRemove}
+                onClick={handleRemove}
                 className="px-4 py-2 rounded-xl bg-rose-600 text-white text-sm disabled:opacity-60 cursor-pointer"
               >
                 Confirm Remove
@@ -166,14 +170,6 @@ export default function AdminReviewsPage() {
           </div>
         </div>
       )}
-
-      <ConfirmDialog
-        open={false}
-        title=""
-        description=""
-        onCancel={() => {}}
-        onConfirm={() => {}}
-      />
     </div>
   );
 }

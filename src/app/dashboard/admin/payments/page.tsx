@@ -7,10 +7,11 @@ import EmptyState from "@/components/shared/EmptyState";
 
 interface PaymentRow {
   _id: string;
-  transactionId: string;
+  transactionId?: string;
   amount: number;
   currency?: string;
-  paymentStatus: string;
+  paymentStatus?: string;
+  status?: string;
 }
 
 export default function AdminPaymentsPage() {
@@ -20,10 +21,15 @@ export default function AdminPaymentsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ payments?: PaymentRow[] } | PaymentRow[]>("/api/admin/payments")
+    apiFetch<{ data?: PaymentRow[]; payments?: PaymentRow[] } | PaymentRow[]>(
+      "/api/admin/payments",
+    )
       .then((res) => {
         if (!active) return;
-        setPayments(Array.isArray(res) ? res : res.payments || []);
+        const list = Array.isArray(res)
+          ? res
+          : res?.data || res?.payments || [];
+        setPayments(list);
       })
       .catch(() => active && setPayments([]))
       .finally(() => active && setLoading(false));
@@ -35,7 +41,9 @@ export default function AdminPaymentsPage() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return payments;
-    return payments.filter((p) => p.transactionId.toLowerCase().includes(q));
+    return payments.filter((p) =>
+      (p.transactionId || "").toLowerCase().includes(q),
+    );
   }, [payments, query]);
 
   if (loading) return <TableSkeleton rows={5} cols={4} />;
@@ -78,9 +86,11 @@ export default function AdminPaymentsPage() {
                 {filtered.map((p) => (
                   <tr key={p._id}>
                     <td className="px-5 py-4 font-mono text-xs">
-                      {p.transactionId}
+                      {p.transactionId || "—"}
                     </td>
-                    <td className="px-5 py-4 capitalize">{p.paymentStatus}</td>
+                    <td className="px-5 py-4 capitalize">
+                      {p.paymentStatus || p.status || "pending"}
+                    </td>
                     <td className="px-5 py-4 font-semibold">
                       ${(Number(p.amount) || 0).toFixed(2)}
                     </td>

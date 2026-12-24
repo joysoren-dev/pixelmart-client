@@ -23,12 +23,15 @@ export default function AdminProductsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ products?: AdminProduct[] } | AdminProduct[]>(
-      "/api/admin/products",
-    )
+    apiFetch<
+      { data?: AdminProduct[]; products?: AdminProduct[] } | AdminProduct[]
+    >("/api/admin/products")
       .then((res) => {
         if (!active) return;
-        setProducts(Array.isArray(res) ? res : res.products || []);
+        const list = Array.isArray(res)
+          ? res
+          : res?.data || res?.products || [];
+        setProducts(list);
       })
       .catch(() => active && setProducts([]))
       .finally(() => active && setLoading(false));
@@ -146,35 +149,39 @@ export default function AdminProductsPage() {
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => updateStatus(p._id, "approved")}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs disabled:opacity-50 cursor-pointer"
                         >
                           <Check className="w-3.5 h-3.5" />
                           Approve
                         </button>
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => {
                             setRejectTarget(p);
                             setRejectionReason(p.rejectionReason || "");
                           }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 text-xs cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 text-xs disabled:opacity-50 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                           Reject
                         </button>
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => updateStatus(p._id, "archived")}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs disabled:opacity-50 cursor-pointer"
                         >
                           <Archive className="w-3.5 h-3.5" />
                           Archive
                         </button>
                         <button
                           type="button"
+                          disabled={busy}
                           onClick={() => setDeleteTarget(p)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 text-xs cursor-pointer"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 text-xs disabled:opacity-50 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           Delete

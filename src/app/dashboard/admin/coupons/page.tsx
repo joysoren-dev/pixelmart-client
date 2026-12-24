@@ -27,10 +27,13 @@ export default function AdminCouponsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ coupons?: CouponItem[] } | CouponItem[]>("/api/coupons")
+    apiFetch<{ data?: CouponItem[]; coupons?: CouponItem[] } | CouponItem[]>(
+      "/api/coupons",
+    )
       .then((res) => {
         if (!active) return;
-        setCoupons(Array.isArray(res) ? res : res.coupons || []);
+        const list = Array.isArray(res) ? res : res?.data || res?.coupons || [];
+        setCoupons(list);
       })
       .catch(() => active && setCoupons([]))
       .finally(() => active && setLoading(false));
@@ -45,16 +48,20 @@ export default function AdminCouponsPage() {
     setCreating(true);
     toast.loading("Creating coupon...", { id: "create-coupon" });
     try {
-      const created = await apiFetch<CouponItem>("/api/coupons", {
-        method: "POST",
-        body: JSON.stringify({
-          code: code.trim().toUpperCase(),
-          discountType,
-          discountValue: Number(discountValue),
-        }),
-      });
+      const res = await apiFetch<{ data?: CouponItem } & CouponItem>(
+        "/api/coupons",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            code: code.trim().toUpperCase(),
+            discountType,
+            discountValue: Number(discountValue),
+          }),
+        },
+      );
+      const created = res?.data ?? res;
       setCoupons((prev) => [
-        created._id
+        created?._id
           ? created
           : {
               _id: String(Date.now()),

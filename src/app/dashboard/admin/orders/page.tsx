@@ -20,10 +20,13 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ orders?: AdminOrder[] } | AdminOrder[]>("/api/admin/orders")
+    apiFetch<{ data?: AdminOrder[]; orders?: AdminOrder[] } | AdminOrder[]>(
+      "/api/admin/orders",
+    )
       .then((res) => {
         if (!active) return;
-        setOrders(Array.isArray(res) ? res : res.orders || []);
+        const list = Array.isArray(res) ? res : res?.data || res?.orders || [];
+        setOrders(list);
       })
       .catch(() => active && setOrders([]))
       .finally(() => active && setLoading(false));
