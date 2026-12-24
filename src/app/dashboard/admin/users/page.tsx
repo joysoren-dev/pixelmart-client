@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 interface AdminUser {
   _id: string;
+  id?: string;
   name: string;
   email: string;
   role: "buyer" | "seller" | "admin";
@@ -24,10 +25,20 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ users?: AdminUser[] } | AdminUser[]>("/api/admin/users")
+    apiFetch<{ data?: AdminUser[]; users?: AdminUser[] } | AdminUser[]>(
+      "/api/admin/users",
+    )
       .then((res) => {
         if (!active) return;
-        setUsers(Array.isArray(res) ? res : res.users || []);
+        const list = Array.isArray(res) ? res : res?.data || res?.users || [];
+        setUsers(
+          list.map((u) => ({
+            ...u,
+            _id: u._id || u.id || "",
+            role: u.role || "buyer",
+            status: u.status || "active",
+          })),
+        );
       })
       .catch(() => active && setUsers([]))
       .finally(() => active && setLoading(false));
@@ -104,7 +115,7 @@ export default function AdminUsersPage() {
       {users.length === 0 ? (
         <EmptyState
           title="No users found"
-          description="Registered accounts from Better Auth and MongoDB will appear here."
+          description="Registered accounts will appear here once loaded from the database."
         />
       ) : (
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
