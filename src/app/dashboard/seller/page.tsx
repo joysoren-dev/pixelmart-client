@@ -25,9 +25,62 @@ import EmptyState from "@/components/shared/EmptyState";
 
 interface SellerEarnings {
   grossSales?: number;
+  gross?: number;
   commission?: number;
+  fee?: number;
   netEarnings?: number;
+  net?: number;
   monthly?: Array<{ label: string; net: number; gross: number }>;
+}
+
+type ProductsResponse =
+  | ProductItem[]
+  | {
+      products?: ProductItem[];
+      data?: ProductItem[] | { products?: ProductItem[] };
+    };
+
+type EarningsResponse =
+  | SellerEarnings
+  | {
+      earnings?: SellerEarnings;
+      data?: SellerEarnings | { earnings?: SellerEarnings };
+    };
+
+function extractProducts(
+  res: ProductsResponse | null | undefined,
+): ProductItem[] {
+  if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.products)) return res.products;
+  if (Array.isArray(res?.data)) return res.data;
+  if (
+    res?.data &&
+    !Array.isArray(res.data) &&
+    Array.isArray(res.data.products)
+  ) {
+    return res.data.products;
+  }
+  return [];
+}
+
+function extractEarnings(
+  res: EarningsResponse | null | undefined,
+): SellerEarnings {
+  if (!res || typeof res !== "object") return {};
+  if ("earnings" in res && res.earnings && typeof res.earnings === "object") {
+    return res.earnings;
+  }
+  if ("data" in res && res.data && typeof res.data === "object") {
+    if (
+      "earnings" in res.data &&
+      res.data.earnings &&
+      typeof res.data.earnings === "object"
+    ) {
+      return res.data.earnings;
+    }
+    return res.data as SellerEarnings;
+  }
+  return res as SellerEarnings;
 }
 
 export default function SellerOverviewPage() {
@@ -42,21 +95,18 @@ export default function SellerOverviewPage() {
     async function load() {
       try {
         const [prodRes, earnRes] = await Promise.allSettled([
-          apiFetch<{ products?: ProductItem[] } | ProductItem[]>(
-            "/api/products/seller/my-products",
-          ),
-          apiFetch<SellerEarnings>("/api/orders/seller/earnings"),
+          apiFetch<ProductsResponse>("/api/products/seller/my-products"),
+          apiFetch<EarningsResponse>("/api/orders/seller/earnings"),
         ]);
 
         if (!active) return;
 
         if (prodRes.status === "fulfilled") {
-          const val = prodRes.value;
-          setProducts(Array.isArray(val) ? val : val.products || []);
+          setProducts(extractProducts(prodRes.value));
         }
 
         if (earnRes.status === "fulfilled") {
-          setEarnings(earnRes.value || {});
+          setEarnings(extractEarnings(earnRes.value));
         }
       } finally {
         if (active) setLoading(false);
@@ -78,8 +128,9 @@ export default function SellerOverviewPage() {
   const gridColor = isDark ? "#243056" : "#e2e8f0";
   const axisColor = isDark ? "#94a3b8" : "#475569";
 
-  const gross = Number(earnings.grossSales) || 0;
-  const net = Number(earnings.netEarnings) || gross * 0.9;
+  const gross = Number(earnings.grossSales ?? earnings.gross) || 0;
+  const rawNet = earnings.netEarnings ?? earnings.net;
+  const net = typeof rawNet === "number" ? rawNet : gross * 0.9;
   const totalSalesCount = products.reduce(
     (sum, p) => sum + (Number(p.totalSales) || 0),
     0,
