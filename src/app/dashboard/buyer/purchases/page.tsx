@@ -17,19 +17,29 @@ interface PurchaseOrder {
 type PurchasesResponse =
   | PurchaseOrder[]
   | {
+      items?: PurchaseOrder[];
       orders?: PurchaseOrder[];
+      purchases?: PurchaseOrder[];
       data?:
         | PurchaseOrder[]
         | {
+            items?: PurchaseOrder[];
             orders?: PurchaseOrder[];
+            purchases?: PurchaseOrder[];
           };
     };
 
 function extractOrders(res: PurchasesResponse): PurchaseOrder[] {
   if (Array.isArray(res)) return res;
+  if (Array.isArray(res?.items)) return res.items;
   if (Array.isArray(res?.orders)) return res.orders;
+  if (Array.isArray(res?.purchases)) return res.purchases;
   if (Array.isArray(res?.data)) return res.data;
-  if (res?.data && Array.isArray(res.data.orders)) return res.data.orders;
+  if (res?.data && typeof res.data === "object") {
+    if (Array.isArray(res.data.items)) return res.data.items;
+    if (Array.isArray(res.data.orders)) return res.data.orders;
+    if (Array.isArray(res.data.purchases)) return res.data.purchases;
+  }
   return [];
 }
 
