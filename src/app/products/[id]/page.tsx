@@ -1,9 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Heart, ShoppingBag, Star, ShieldCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  Heart,
+  ShoppingBag,
+  Star,
+  ShieldCheck,
+  FileArchive,
+  User,
+} from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { findDemoProduct } from "@/lib/demo-products";
@@ -11,26 +19,58 @@ import { useApp } from "@/components/providers/AppProviders";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import EmptyState from "@/components/shared/EmptyState";
 
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+
+function toSafeNumber(value: unknown, fallback = 0): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
+interface ProductReviewItem {
+  _id?: string;
+  rating?: number;
+  comment?: string;
+  reviewerName?: string;
+  createdAt?: string;
+}
+
 export default function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const { addToCart } = useApp();
+
   const [product, setProduct] = useState<ProductItem | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [wishlisted, setWishlisted] = useState(false);
+  const [wishlistBusy, setWishlistBusy] = useState(false);
+  const [reviews, setReviews] = useState<ProductReviewItem[]>([]);
 
   useEffect(() => {
     let active = true;
     async function load() {
+      setLoading(true);
       try {
-        const data = await apiFetch<{ product?: ProductItem } | ProductItem>(
-          `/api/products/${id}`,
-        );
+        const data = await apiFetch<
+          { product?: ProductItem; data?: ProductItem } | ProductItem
+        >(`/api/products/${id}`);
         if (!active) return;
+
         const item =
           "product" in data && data.product
             ? data.product
-            : (data as ProductItem);
+            : "data" in data && data.data
+              ? data.data
+              : (data as ProductItem);
+
+        if (!item || (!item._id && !item.name)) {
+          throw new Error("Empty product payload");
+        }
+
         setProduct(item);
         setIsDemo(false);
       } catch {
@@ -47,11 +87,58 @@ export default function ProductDetailsPage() {
         if (active) setLoading(false);
       }
     }
+
     if (id) load();
     return () => {
       active = false;
     };
   }, [id]);
+
+  useEffect(() => {
+    let active = true;
+    async function loadReviews() {
+      if (!id || isDemo) return;
+      try {
+        const res = await apiFetch<
+          | { data?: ProductReviewItem[]; reviews?: ProductReviewItem[] }
+          | ProductReviewItem[]
+        >(`/api/reviews/product/${id}`);
+        if (!active) return;
+        const list = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.data)
+            ? res.data
+            : Array.isArray(res?.reviews)
+              ? res.reviews
+              : [];
+        setReviews(list);
+      } catch {
+        if (active) setReviews([]);
+      }
+    }
+    loadReviews();
+    return () => {
+      active = false;
+    };
+  }, [id, isDemo]);
+
+  const pricing = useMemo(() => {
+    if (!product) {
+      return { price: 0, finalPrice: 0, hasDiscount: false };
+    }
+    const raw = product as unknown as Record<string, unknown>;
+    const price = toSafeNumber(
+      product.price ?? raw.regularPrice ?? raw.amount,
+      0,
+    );
+    const discountRaw = product.discountPrice ?? raw.salePrice;
+    const hasDiscountField =
+      discountRaw !== undefined && discountRaw !== null && discountRaw !== "";
+    const discountPrice = hasDiscountField ? toSafeNumber(discountRaw, 0) : 0;
+    const hasDiscount = discountPrice > 0 && discountPrice < price;
+    const finalPrice = hasDiscount ? discountPrice : price;
+    return { price, finalPrice, hasDiscount };
+  }, [product]);
 
   if (loading) return <LoadingSpinner label="Loading product details..." />;
   if (!product) {
@@ -73,22 +160,88 @@ export default function ProductDetailsPage() {
     );
   }
 
-  const hasDiscount =
-    typeof product.discountPrice === "number" &&
-    product.discountPrice > 0 &&
-    product.discountPrice < product.price;
-  const finalPrice = hasDiscount ? product.discountPrice! : product.price;
+  const rawProduct = product as unknown as Record<string, unknown>;
+  const ratingValue = toSafeNumber(
+    product.averageRating ?? rawProduct.rating,
+    0,
+  );
+  const reviewCountValue = toSafeNumber(
+    product.reviewCount ?? reviews.length,
+    reviews.length,
+  );
+  const sellerName =
+    String(
+      rawProduct.sellerName ||
+        (rawProduct.seller as { name?: string } | undefined)?.name ||
+        "",
+    ).trim() || "Verified Creator";
+  const sellerId = String(
+    rawProduct.sellerId || rawProduct.createdBy || "",
+  ).trim();
+  const fileType = String(rawProduct.fileType || "").trim();
+  const fileSize = String(rawProduct.fileSize || "").trim();
+  const tags = Array.isArray(rawProduct.tags)
+    ? rawProduct.tags.map((t) => String(t)).filter(Boolean)
+    : [];
+  const productIdForApi = String(product._id || id || "").trim();
 
-  function toggleWishlist() {
-    const next = !wishlisted;
-    setWishlisted(next);
-    toast.success(next ? "Saved in Wishlist" : "Removed from Wishlist", {
-      id: `wishlist-${product?._id}`,
-    });
+  async function handleToggleWishlist() {
+    if (!productIdForApi || wishlistBusy) return;
+
+    if (isDemo || !API_BASE) {
+      const next = !wishlisted;
+      setWishlisted(next);
+      toast.success(next ? "Saved in Wishlist" : "Removed from Wishlist", {
+        id: `wishlist-${productIdForApi}`,
+      });
+      return;
+    }
+
+    setWishlistBusy(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/users/wishlist/${encodeURIComponent(productIdForApi)}`,
+        {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+        },
+      );
+
+      if (res.status === 401) {
+        toast.error("Please log in to save items to your wishlist.", {
+          id: `wishlist-auth-${productIdForApi}`,
+        });
+        router.push(
+          `/login?redirect=${encodeURIComponent(`/products/${productIdForApi}`)}`,
+        );
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Failed to update wishlist");
+      }
+
+      const nextState =
+        typeof data?.data?.wishlisted === "boolean"
+          ? data.data.wishlisted
+          : !wishlisted;
+      setWishlisted(nextState);
+      toast.success(nextState ? "Saved in Wishlist" : "Removed from Wishlist", {
+        id: `wishlist-${productIdForApi}`,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not update wishlist";
+      toast.error(message, { id: `wishlist-err-${productIdForApi}` });
+    } finally {
+      setWishlistBusy(false);
+    }
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-10">
       <Link
         href="/explore"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-indigo-600 transition"
@@ -100,8 +253,8 @@ export default function ProductDetailsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
           <img
-            src={product.thumbnail}
-            alt={product.name}
+            src={product.thumbnail || "/placeholder-product.png"}
+            alt={product.name || "Digital asset"}
             className="w-full aspect-[16/10] object-cover"
           />
         </div>
@@ -110,7 +263,7 @@ export default function ProductDetailsPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-block px-2.5 py-1 rounded-lg bg-[var(--bg-tint)] text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                {product.categoryName || product.fileType || "Digital Asset"}
+                {product.categoryName || fileType || "Digital Asset"}
               </span>
               {isDemo && (
                 <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-medium">
@@ -121,30 +274,66 @@ export default function ProductDetailsPage() {
             <h1 className="text-2xl font-bold">{product.name}</h1>
             <p className="text-sm text-[var(--text-muted)] leading-relaxed">
               {product.fullDescription ||
-                (
-                  product as unknown as Record<string, unknown>
-                ).description?.toString() ||
-                product.shortDescription}
+                rawProduct.description?.toString() ||
+                product.shortDescription ||
+                ""}
             </p>
           </div>
 
-          <div className="flex items-center gap-4 text-sm">
+          <div className="flex flex-wrap items-center gap-4 text-sm">
             <span className="inline-flex items-center gap-1 text-amber-500 font-semibold">
               <Star className="w-4 h-4 fill-current" />
-              {(product.averageRating ?? 4.9).toFixed(1)}
+              {ratingValue.toFixed(1)}
             </span>
             <span className="text-[var(--text-muted)]">
-              {product.reviewCount ?? 0} reviews
+              {reviewCountValue} reviews
+            </span>
+            <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+              <User className="w-4 h-4" />
+              {sellerId ? (
+                <Link
+                  href={`/sellers/${encodeURIComponent(sellerId)}`}
+                  className="hover:text-indigo-600 underline-offset-2 hover:underline"
+                >
+                  {sellerName}
+                </Link>
+              ) : (
+                sellerName
+              )}
             </span>
           </div>
 
+          {(fileType || fileSize) && (
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
+              <span className="inline-flex items-center gap-1.5">
+                <FileArchive className="w-4 h-4" />
+                {[fileType, fileSize].filter(Boolean).join(" • ")}
+              </span>
+            </div>
+          )}
+
+          {tags.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {tags.slice(0, 6).map((tag) => (
+                <span
+                  key={tag}
+                  className="px-2 py-0.5 rounded-md bg-[var(--bg-tint)] text-xs text-[var(--text-muted)]"
+                >
+                  #{tag}
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="pt-4 border-t border-[var(--border-subtle)] flex items-baseline gap-2.5">
-            {hasDiscount && (
+            {pricing.hasDiscount && (
               <span className="text-base line-through text-[var(--text-muted)]">
-                ${product.price.toFixed(2)}
+                ${pricing.price.toFixed(2)}
               </span>
             )}
-            <span className="text-3xl font-bold">${finalPrice.toFixed(2)}</span>
+            <span className="text-3xl font-bold">
+              ${pricing.finalPrice.toFixed(2)}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -158,9 +347,11 @@ export default function ProductDetailsPage() {
             </button>
             <button
               type="button"
-              onClick={toggleWishlist}
+              onClick={handleToggleWishlist}
+              disabled={wishlistBusy}
+              aria-busy={wishlistBusy}
               aria-pressed={wishlisted}
-              className={`inline-flex items-center justify-center gap-2 h-11 rounded-xl border text-sm font-medium cursor-pointer transition ${
+              className={`inline-flex items-center justify-center gap-2 h-11 rounded-xl border text-sm font-medium cursor-pointer transition disabled:opacity-60 ${
                 wishlisted
                   ? "bg-rose-600 border-rose-500 text-white"
                   : "border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-tint)]"
@@ -179,6 +370,43 @@ export default function ProductDetailsPage() {
           </div>
         </div>
       </div>
+
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-semibold">Verified Customer Reviews</h2>
+          <span className="text-xs text-[var(--text-muted)]">
+            {reviews.length} shown
+          </span>
+        </div>
+        {reviews.length === 0 ? (
+          <p className="text-sm text-[var(--text-muted)]">
+            No reviews yet. Buyers who purchase this asset can submit a review
+            from their dashboard or verified purchase flow.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {reviews.map((rev, idx) => (
+              <div
+                key={rev._id || idx}
+                className="rounded-xl border border-[var(--border-subtle)] p-4 space-y-1.5"
+              >
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium">
+                    {rev.reviewerName || "Verified Buyer"}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-amber-500 font-semibold">
+                    <Star className="w-3.5 h-3.5 fill-current" />
+                    {toSafeNumber(rev.rating, 5).toFixed(1)}
+                  </span>
+                </div>
+                <p className="text-sm text-[var(--text-muted)]">
+                  {rev.comment || ""}
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
     </div>
   );
 }
