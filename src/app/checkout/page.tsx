@@ -18,6 +18,10 @@ interface CheckoutResponse {
   };
 }
 
+function getCartItemId(item: Record<string, unknown>): string {
+  return String(item.productId || item._id || item.id || "").trim();
+}
+
 export default function CheckoutPage() {
   const { cart, removeFromCart, clearCart } = useApp();
   const [showCoupon, setShowCoupon] = useState(false);
@@ -73,15 +77,30 @@ export default function CheckoutPage() {
 
   async function handleCheckout() {
     if (cart.length === 0 || checkingOut) return;
+
     const validItems = cart
-      .map((item) => ({
-        productId: String(item.productId || "").trim(),
-        quantity: Math.max(1, Number(item.quantity) || 1),
-      }))
+      .map((item) => {
+        const raw = item as unknown as Record<string, unknown>;
+        return {
+          productId: getCartItemId(raw),
+          quantity: Math.max(1, Math.floor(Number(item.quantity) || 1)),
+        };
+      })
       .filter((item) => Boolean(item.productId));
 
     if (validItems.length === 0) {
       toast.error("Invalid cart items.", { id: "stripe-checkout" });
+      return;
+    }
+
+    const hasInvalidObjectId = validItems.some(
+      (item) => !/^[a-fA-F0-9]{24}$/.test(item.productId),
+    );
+    if (hasInvalidObjectId) {
+      toast.error(
+        "This item appears to be a sample/demo product. Please remove it and add a live approved product.",
+        { id: "stripe-checkout" },
+      );
       return;
     }
 
@@ -150,11 +169,13 @@ export default function CheckoutPage() {
       <div className="lg:col-span-7 space-y-4">
         <h1 className="text-2xl font-bold">Checkout ({cart.length})</h1>
         <div className="space-y-3">
-          {cart.map((item) => {
+          {cart.map((item, idx) => {
+            const raw = item as unknown as Record<string, unknown>;
+            const itemId = getCartItemId(raw) || String(idx);
             const unitPrice = Number(item.price) || 0;
             return (
               <div
-                key={item.productId}
+                key={itemId}
                 className="flex items-center gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
               >
                 <img
@@ -170,7 +191,7 @@ export default function CheckoutPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => removeFromCart(item.productId)}
+                  onClick={() => removeFromCart(itemId)}
                   aria-label={`Remove ${item.name}`}
                   className="p-2 rounded-xl text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-500/10 cursor-pointer transition"
                 >
