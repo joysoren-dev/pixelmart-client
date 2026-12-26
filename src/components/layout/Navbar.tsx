@@ -124,6 +124,14 @@ export default function Navbar() {
         </nav>
 
         <div className="hidden lg:flex items-center gap-2.5">
+          <Link
+            href="/#ai-finder"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-xs font-semibold text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 transition"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            AI Finder
+          </Link>
+
           <ThemeToggle />
 
           <Link
@@ -231,6 +239,14 @@ export default function Navbar() {
                   {item.label}
                 </Link>
               ))}
+              <Link
+                href="/#ai-finder"
+                onClick={() => setMobileOpen(false)}
+                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10"
+              >
+                <Sparkles className="w-4 h-4" />
+                AI Finder
+              </Link>
               <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-col gap-2">
                 <Link
                   href="/checkout"
