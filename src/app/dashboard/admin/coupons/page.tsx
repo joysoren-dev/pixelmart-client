@@ -15,6 +15,19 @@ interface CouponItem {
   isActive?: boolean;
 }
 
+function extractCoupons(res: unknown): CouponItem[] {
+  if (Array.isArray(res)) return res as CouponItem[];
+  if (!res || typeof res !== "object") return [];
+  const obj = res as Record<string, unknown>;
+  if (Array.isArray(obj.coupons)) return obj.coupons as CouponItem[];
+  if (Array.isArray(obj.data)) return obj.data as CouponItem[];
+  if (obj.data && typeof obj.data === "object") {
+    const dataObj = obj.data as Record<string, unknown>;
+    if (Array.isArray(dataObj.coupons)) return dataObj.coupons as CouponItem[];
+  }
+  return [];
+}
+
 export default function AdminCouponsPage() {
   const [coupons, setCoupons] = useState<CouponItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,13 +40,10 @@ export default function AdminCouponsPage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ data?: CouponItem[]; coupons?: CouponItem[] } | CouponItem[]>(
-      "/api/coupons",
-    )
+    apiFetch<unknown>("/api/coupons")
       .then((res) => {
         if (!active) return;
-        const list = Array.isArray(res) ? res : res?.data || res?.coupons || [];
-        setCoupons(list);
+        setCoupons(extractCoupons(res));
       })
       .catch(() => active && setCoupons([]))
       .finally(() => active && setLoading(false));
@@ -44,7 +54,21 @@ export default function AdminCouponsPage() {
 
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    if (!code.trim() || !discountValue || creating) return;
+    const normalizedCode = code.trim().toUpperCase();
+    const numericValue = Number(discountValue);
+    if (!normalizedCode || creating) return;
+
+    if (!Number.isFinite(numericValue) || numericValue <= 0) {
+      toast.error("Enter a valid discount value.", { id: "create-coupon" });
+      return;
+    }
+    if (discountType === "percentage" && numericValue > 100) {
+      toast.error("Percentage discount cannot exceed 100%.", {
+        id: "create-coupon",
+      });
+      return;
+    }
+
     setCreating(true);
     toast.loading("Creating coupon...", { id: "create-coupon" });
     try {
@@ -53,9 +77,9 @@ export default function AdminCouponsPage() {
         {
           method: "POST",
           body: JSON.stringify({
-            code: code.trim().toUpperCase(),
+            code: normalizedCode,
             discountType,
-            discountValue: Number(discountValue),
+            discountValue: numericValue,
           }),
         },
       );
@@ -65,9 +89,9 @@ export default function AdminCouponsPage() {
           ? created
           : {
               _id: String(Date.now()),
-              code: code.trim().toUpperCase(),
+              code: normalizedCode,
               discountType,
-              discountValue: Number(discountValue),
+              discountValue: numericValue,
               isActive: true,
             },
         ...prev,
@@ -131,6 +155,7 @@ export default function AdminCouponsPage() {
           <input
             type="number"
             min="1"
+            max={discountType === "percentage" ? "100" : undefined}
             required
             value={discountValue}
             onChange={(e) => setDiscountValue(e.target.value)}

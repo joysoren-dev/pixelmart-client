@@ -1,22 +1,34 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { PackagePlus, ExternalLink } from "lucide-react";
+import {
+  Archive,
+  ExternalLink,
+  PackagePlus,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
 interface SellerProduct {
   _id?: string;
   id?: string;
   title?: string;
+  name?: string;
   category?: string;
+  categoryName?: string;
   fileType?: string;
+  fileStorageKey?: string;
   price?: number;
   discountPrice?: number;
   status?: string;
   moderationStatus?: string;
+  rejectionReason?: string;
   downloadUrl?: string;
   imageUrl?: string;
   createdAt?: string;
@@ -45,6 +57,11 @@ function extractProducts(
   return [];
 }
 
+function toSafeNumber(value: unknown, fallback = 0): number {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : fallback;
+}
+
 function getStatusBadgeClass(status: string) {
   switch (status.toLowerCase()) {
     case "approved":
@@ -61,29 +78,96 @@ function getStatusBadgeClass(status: string) {
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<SellerProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      try {
-        const res = await apiFetch<ProductsResponse>(
-          "/api/products/seller/my-products",
-        );
-        if (!active) return;
-        setProducts(extractProducts(res));
-      } catch {
-        if (active) setProducts([]);
-      } finally {
-        if (active) setLoading(false);
-      }
+  const loadProducts = useCallback(async (activeRef?: { current: boolean }) => {
+    try {
+      const res = await apiFetch<ProductsResponse>(
+        "/api/products/seller/my-products",
+      );
+      if (activeRef && !activeRef.current) return;
+      setProducts(extractProducts(res));
+    } catch {
+      if (!activeRef || activeRef.current) setProducts([]);
+    } finally {
+      if (!activeRef || activeRef.current) setLoading(false);
     }
-    load();
-    return () => {
-      active = false;
-    };
   }, []);
 
-  if (loading) return <TableSkeleton rows={5} cols={5} />;
+  useEffect(() => {
+    const activeRef = { current: true };
+    loadProducts(activeRef);
+    return () => {
+      activeRef.current = false;
+    };
+  }, [loadProducts]);
+
+  async function handleArchive(productId: string, currentStatus: string) {
+    if (archivingId) return;
+    const nextStatus =
+      currentStatus.toLowerCase() === "archived" ? "pending" : "archived";
+    setArchivingId(productId);
+    const toastId = `arch-prod-${productId}`;
+    toast.loading(
+      nextStatus === "archived"
+        ? "Archiving product..."
+        : "Restoring product...",
+      { id: toastId },
+    );
+    try {
+      await apiFetch(`/api/products/${productId}/archive`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      setProducts((prev) =>
+        prev.map((p, i) => {
+          const pid = p._id || p.id || String(i);
+          return pid === productId ? { ...p, status: nextStatus } : p;
+        }),
+      );
+      toast.success(
+        nextStatus === "archived"
+          ? "Product archived."
+          : "Product moved to pending review.",
+        { id: toastId },
+      );
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Could not update status.",
+        { id: toastId },
+      );
+    } finally {
+      setArchivingId(null);
+    }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    const toastId = `del-prod-${deleteTarget.id}`;
+    toast.loading("Deleting product...", { id: toastId });
+    try {
+      await apiFetch(`/api/products/${deleteTarget.id}`, { method: "DELETE" });
+      setProducts((prev) =>
+        prev.filter((p, i) => (p._id || p.id || String(i)) !== deleteTarget.id),
+      );
+      toast.success("Product deleted.", { id: toastId });
+      setDeleteTarget(null);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Delete failed.", {
+        id: toastId,
+      });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  if (loading) return <TableSkeleton rows={5} cols={6} />;
 
   return (
     <div className="space-y-6">
@@ -91,7 +175,8 @@ export default function SellerProductsPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold">My Products</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Manage submitted digital assets and review moderation status.
+            Manage submitted digital assets, archive status, and review
+            feedback.
           </p>
         </div>
         <Link
@@ -119,26 +204,36 @@ export default function SellerProductsPage() {
                   <th className="px-5 py-3">Price</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3">Asset</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {products.map((item, idx) => {
                   const id = item._id || item.id || String(idx);
+                  const title = item.title || item.name || id;
+                  const basePrice = toSafeNumber(item.price, 0);
+                  const discPrice = toSafeNumber(item.discountPrice, 0);
                   const displayPrice =
-                    typeof item.discountPrice === "number" &&
-                    item.discountPrice > 0
-                      ? item.discountPrice
-                      : Number(item.price) || 0;
+                    discPrice > 0 && discPrice < basePrice
+                      ? discPrice
+                      : basePrice;
                   const status =
                     item.status || item.moderationStatus || "pending";
+                  const isArchived = status.toLowerCase() === "archived";
 
                   return (
                     <tr key={id}>
-                      <td className="px-5 py-4 font-medium">
-                        {item.title || id}
+                      <td className="px-5 py-4">
+                        <p className="font-medium">{title}</p>
+                        {status.toLowerCase() === "rejected" &&
+                          item.rejectionReason && (
+                            <p className="text-xs text-rose-600 dark:text-rose-400 mt-0.5">
+                              Reason: {item.rejectionReason}
+                            </p>
+                          )}
                       </td>
                       <td className="px-5 py-4 text-[var(--text-muted)]">
-                        {item.category || "—"}
+                        {item.category || item.categoryName || "—"}
                       </td>
                       <td className="px-5 py-4">${displayPrice.toFixed(2)}</td>
                       <td className="px-5 py-4">
@@ -149,7 +244,11 @@ export default function SellerProductsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-4">
-                        {item.downloadUrl ? (
+                        {item.fileStorageKey ? (
+                          <span className="text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                            Private Key
+                          </span>
+                        ) : item.downloadUrl ? (
                           <a
                             href={item.downloadUrl}
                             target="_blank"
@@ -165,6 +264,34 @@ export default function SellerProductsPage() {
                           </span>
                         )}
                       </td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-end gap-2">
+                          <Link
+                            href={`/dashboard/seller/products/${id}/edit`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-tint)] text-xs font-medium"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </Link>
+                          <button
+                            type="button"
+                            disabled={archivingId === id}
+                            onClick={() => handleArchive(id, status)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-tint)] text-xs font-medium cursor-pointer disabled:opacity-60"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                            {isArchived ? "Restore" : "Archive"}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ id, title })}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-500/30 text-rose-600 hover:bg-rose-500/10 text-xs font-medium cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            Delete
+                          </button>
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}
@@ -173,6 +300,20 @@ export default function SellerProductsPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete product?"
+        description={
+          deleteTarget
+            ? `Permanently remove "${deleteTarget.title}" from your catalog?`
+            : ""
+        }
+        confirmLabel="Delete Product"
+        loading={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDelete}
+      />
     </div>
   );
 }

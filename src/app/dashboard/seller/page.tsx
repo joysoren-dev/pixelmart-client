@@ -24,6 +24,8 @@ import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
 
 interface SellerEarnings {
+  grossEarnings?: number;
+  commissionTotal?: number;
   grossSales?: number;
   gross?: number;
   commission?: number;
@@ -128,7 +130,9 @@ export default function SellerOverviewPage() {
   const gridColor = isDark ? "#243056" : "#e2e8f0";
   const axisColor = isDark ? "#94a3b8" : "#475569";
 
-  const gross = Number(earnings.grossSales ?? earnings.gross) || 0;
+  const gross =
+    Number(earnings.grossEarnings ?? earnings.grossSales ?? earnings.gross) ||
+    0;
   const rawNet = earnings.netEarnings ?? earnings.net;
   const net = typeof rawNet === "number" ? rawNet : gross * 0.9;
   const totalSalesCount = products.reduce(

@@ -7,11 +7,16 @@ import { apiFetch } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
 
+interface PurchaseOrderItem {
+  productId?: string;
+  title?: string;
+}
+
 interface PurchaseOrder {
   _id: string;
   finalAmount: number;
   orderStatus: string;
-  items?: Array<{ productId?: string; title?: string }>;
+  items?: PurchaseOrderItem[];
 }
 
 type PurchasesResponse =
@@ -46,6 +51,7 @@ function extractOrders(res: PurchasesResponse): PurchaseOrder[] {
 export default function BuyerPurchasesPage() {
   const [orders, setOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -62,13 +68,15 @@ export default function BuyerPurchasesPage() {
   }, []);
 
   async function handleDownload(orderId: string, productId?: string) {
+    const key = `${orderId}-${productId || "none"}`;
     if (!productId) {
-      toast.info("Asset file key unavailable for this order.", {
-        id: `dl-${orderId}`,
-      });
+      toast.info("Asset file key unavailable for this order.", { id: key });
       return;
     }
-    toast.loading("Preparing secure download...", { id: `dl-${orderId}` });
+    if (downloadingKey) return;
+
+    setDownloadingKey(key);
+    toast.loading("Preparing secure download...", { id: key });
     try {
       const res = await apiFetch<{
         url?: string;
@@ -92,18 +100,20 @@ export default function BuyerPurchasesPage() {
 
       if (url) {
         window.open(url, "_blank", "noopener,noreferrer");
-        toast.success("Download ready.", { id: `dl-${orderId}` });
+        toast.success("Download ready.", { id: key });
         return;
       }
 
       toast.info(
         res?.message || "Download authorized, but no file URL is attached yet.",
-        { id: `dl-${orderId}` },
+        { id: key },
       );
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Download failed.", {
-        id: `dl-${orderId}`,
+        id: key,
       });
+    } finally {
+      setDownloadingKey(null);
     }
   }
 
@@ -127,40 +137,61 @@ export default function BuyerPurchasesPage() {
         <div className="space-y-3">
           {orders.map((order) => {
             const isCompleted = order.orderStatus === "completed";
+            const items =
+              order.items && order.items.length > 0
+                ? order.items
+                : [{ title: "Digital Order" }];
+
             return (
               <div
                 key={order._id}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 flex flex-wrap items-center justify-between gap-4"
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
               >
-                <div>
-                  <p className="font-mono text-xs text-[var(--text-muted)]">
-                    {order._id}
-                  </p>
-                  <p className="font-semibold">
-                    {order.items?.[0]?.title || "Digital Order"}
-                  </p>
-                  <p className="text-xs capitalize text-[var(--text-muted)]">
-                    {order.orderStatus} · $
-                    {(Number(order.finalAmount) || 0).toFixed(2)}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-xs text-[var(--text-muted)]">
+                      {order._id}
+                    </p>
+                    <p className="text-xs capitalize text-[var(--text-muted)]">
+                      {order.orderStatus} · $
+                      {(Number(order.finalAmount) || 0).toFixed(2)}
+                    </p>
+                  </div>
+                  {!isCompleted && (
+                    <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
+                      Awaiting payment
+                    </span>
+                  )}
                 </div>
 
-                {isCompleted ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleDownload(order._id, order.items?.[0]?.productId)
-                    }
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white cursor-pointer"
-                  >
-                    <Download className="w-4 h-4" />
-                    Download
-                  </button>
-                ) : (
-                  <span className="text-xs font-medium text-amber-600 dark:text-amber-400">
-                    Awaiting payment
-                  </span>
-                )}
+                <div className="divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+                  {items.map((item, idx) => {
+                    const key = `${order._id}-${item.productId || idx}`;
+                    return (
+                      <div
+                        key={key}
+                        className="py-3 flex flex-wrap items-center justify-between gap-3"
+                      >
+                        <p className="font-medium text-sm">
+                          {item.title || "Digital Asset"}
+                        </p>
+                        {isCompleted && (
+                          <button
+                            type="button"
+                            disabled={downloadingKey === key}
+                            onClick={() =>
+                              handleDownload(order._id, item.productId)
+                            }
+                            className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white cursor-pointer disabled:opacity-60"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            Download
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             );
           })}

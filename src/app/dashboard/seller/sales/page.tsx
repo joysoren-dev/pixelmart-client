@@ -6,7 +6,8 @@ import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
 
 interface SaleRow {
-  _id: string;
+  _id?: string;
+  orderId?: string;
   title?: string;
   productTitle?: string;
   grossSale?: number;
@@ -14,6 +15,7 @@ interface SaleRow {
   amount?: number;
   commission?: number;
   netEarnings?: number;
+  purchasedAt?: string;
   createdAt?: string;
 }
 
@@ -32,6 +34,15 @@ function extractSales(res: SalesResponse): SaleRow[] {
     return res.data.sales;
   }
   return [];
+}
+
+function toSafeNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
 }
 
 export default function SellerSalesPage() {
@@ -86,22 +97,23 @@ export default function SellerSalesPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {sales.map((row) => {
+                {sales.map((row, idx) => {
                   const gross =
-                    Number(row.grossSale ?? row.total ?? row.amount) || 0;
-                  const fee =
-                    typeof row.commission === "number"
-                      ? row.commission
-                      : gross * 0.1;
-                  const net =
-                    typeof row.netEarnings === "number"
-                      ? row.netEarnings
-                      : gross - fee;
+                    toSafeNumber(row.grossSale) ??
+                    toSafeNumber(row.total) ??
+                    toSafeNumber(row.amount) ??
+                    0;
+                  const fee = toSafeNumber(row.commission) ?? gross * 0.1;
+                  const net = toSafeNumber(row.netEarnings) ?? gross - fee;
+                  const label =
+                    row.title ||
+                    row.productTitle ||
+                    row.orderId ||
+                    `#${idx + 1}`;
+
                   return (
-                    <tr key={row._id}>
-                      <td className="px-5 py-4 font-medium">
-                        {row.title || row.productTitle || row._id}
-                      </td>
+                    <tr key={row._id || `${row.orderId || "sale"}-${idx}`}>
+                      <td className="px-5 py-4 font-medium">{label}</td>
                       <td className="px-5 py-4">${gross.toFixed(2)}</td>
                       <td className="px-5 py-4 text-[var(--text-muted)]">
                         -${fee.toFixed(2)}

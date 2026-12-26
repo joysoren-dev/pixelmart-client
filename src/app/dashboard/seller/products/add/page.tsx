@@ -23,6 +23,26 @@ export default function AddSellerProductPage() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!title.trim() || !price || submitting) return;
+
+    const numericPrice = Number(price);
+    const numericDiscount = discountPrice ? Number(discountPrice) : undefined;
+    const numericStock = Number(stock) || 100;
+
+    if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
+      toast.error("Enter a valid product price.", { id: "add-product" });
+      return;
+    }
+
+    if (
+      numericDiscount !== undefined &&
+      (!Number.isFinite(numericDiscount) || numericDiscount >= numericPrice)
+    ) {
+      toast.error("Discount price must be lower than regular price.", {
+        id: "add-product",
+      });
+      return;
+    }
+
     setSubmitting(true);
     toast.loading("Submitting product for review...", { id: "add-product" });
 
@@ -33,9 +53,9 @@ export default function AddSellerProductPage() {
           title: title.trim(),
           category,
           fileType: fileType.trim() || undefined,
-          price: Number(price),
-          discountPrice: discountPrice ? Number(discountPrice) : undefined,
-          stock: Number(stock) || 100,
+          price: numericPrice,
+          discountPrice: numericDiscount,
+          stock: numericStock,
           imageUrl: imageUrl.trim() || undefined,
           downloadUrl: downloadUrl.trim() || undefined,
           shortDescription: shortDescription.trim() || undefined,

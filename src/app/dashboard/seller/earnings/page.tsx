@@ -5,6 +5,9 @@ import { apiFetch } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
 
 interface EarningsData {
+  totalSalesCount?: number;
+  grossEarnings?: number;
+  commissionTotal?: number;
   grossSales?: number;
   gross?: number;
   commission?: number;
@@ -40,6 +43,15 @@ function extractEarnings(
   return res as EarningsData;
 }
 
+function toSafeNumber(value: unknown): number | undefined {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() !== "") {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
+
 export default function SellerEarningsPage() {
   const [data, setData] = useState<EarningsData>({});
   const [loading, setLoading] = useState(true);
@@ -57,12 +69,20 @@ export default function SellerEarningsPage() {
 
   if (loading) return <TableSkeleton rows={3} cols={3} />;
 
-  const gross = Number(data.grossSales ?? data.gross) || 0;
-  const rawCommission = data.commission ?? data.fee;
-  const commission =
-    typeof rawCommission === "number" ? rawCommission : gross * 0.1;
-  const rawNet = data.netEarnings ?? data.net;
-  const net = typeof rawNet === "number" ? rawNet : gross - commission;
+  const gross =
+    toSafeNumber(data.grossEarnings) ??
+    toSafeNumber(data.grossSales) ??
+    toSafeNumber(data.gross) ??
+    0;
+
+  const rawCommission =
+    toSafeNumber(data.commissionTotal) ??
+    toSafeNumber(data.commission) ??
+    toSafeNumber(data.fee);
+  const commission = rawCommission ?? gross * 0.1;
+
+  const rawNet = toSafeNumber(data.netEarnings) ?? toSafeNumber(data.net);
+  const net = rawNet ?? gross - commission;
 
   return (
     <div className="space-y-6">

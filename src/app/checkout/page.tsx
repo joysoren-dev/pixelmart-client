@@ -28,7 +28,8 @@ export default function CheckoutPage() {
   const [checkingOut, setCheckingOut] = useState(false);
 
   const subtotal = cart.reduce(
-    (sum, item) => sum + (Number(item.price) || 0) * item.quantity,
+    (sum, item) =>
+      sum + (Number(item.price) || 0) * (Number(item.quantity) || 1),
     0,
   );
 
@@ -36,7 +37,8 @@ export default function CheckoutPage() {
 
   async function handleApplyCoupon(e: FormEvent) {
     e.preventDefault();
-    if (!couponCode.trim() || applying) return;
+    const code = couponCode.trim();
+    if (!code || applying) return;
     setApplying(true);
     toast.loading("Validating coupon...", { id: "coupon-apply" });
     try {
@@ -46,11 +48,12 @@ export default function CheckoutPage() {
         data?: { discountAmount?: number; code?: string };
       }>("/api/coupons/validate", {
         method: "POST",
-        body: JSON.stringify({ code: couponCode.trim(), subtotal }),
+        body: JSON.stringify({ code, subtotal }),
       });
       const payload = res?.data ?? res;
-      setAppliedDiscount(Number(payload?.discountAmount) || 0);
-      setAppliedCode(payload?.code || couponCode.trim().toUpperCase());
+      const discount = Math.max(0, Number(payload?.discountAmount) || 0);
+      setAppliedDiscount(discount);
+      setAppliedCode((payload?.code || code).toUpperCase());
       toast.success("Coupon applied.", { id: "coupon-apply" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Invalid coupon code.", {
@@ -70,6 +73,18 @@ export default function CheckoutPage() {
 
   async function handleCheckout() {
     if (cart.length === 0 || checkingOut) return;
+    const validItems = cart
+      .map((item) => ({
+        productId: String(item.productId || "").trim(),
+        quantity: Math.max(1, Number(item.quantity) || 1),
+      }))
+      .filter((item) => Boolean(item.productId));
+
+    if (validItems.length === 0) {
+      toast.error("Invalid cart items.", { id: "stripe-checkout" });
+      return;
+    }
+
     setCheckingOut(true);
     toast.loading("Creating checkout session...", { id: "stripe-checkout" });
     try {
@@ -78,10 +93,7 @@ export default function CheckoutPage() {
         {
           method: "POST",
           body: JSON.stringify({
-            items: cart.map((item) => ({
-              productId: item.productId,
-              quantity: item.quantity,
-            })),
+            items: validItems,
             couponCode: appliedCode || undefined,
           }),
         },
@@ -94,10 +106,16 @@ export default function CheckoutPage() {
         res?.data?.checkoutUrl;
 
       if (checkoutUrl) {
-        clearCart();
+        try {
+          sessionStorage.setItem("pixelmart_pending_checkout", "1");
+        } catch {
+          // ignore storage errors
+        }
         window.location.href = checkoutUrl;
         return;
       }
+
+      clearCart();
       toast.success("Order placed successfully.", { id: "stripe-checkout" });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Checkout failed.", {

@@ -23,6 +23,7 @@ interface PurchaseOrder {
   totalAmount?: number;
   amount?: number;
   orderStatus?: string;
+  paymentStatus?: string;
   status?: string;
   createdAt?: string;
   items?: Array<{ title?: string; price?: number }>;
@@ -48,6 +49,18 @@ function extractArray<T>(res: unknown, keys: string[]): T[] {
   }
 
   return [];
+}
+
+function isSettledOrder(order: PurchaseOrder): boolean {
+  const orderStatus = String(
+    order.orderStatus || order.status || "",
+  ).toLowerCase();
+  const paymentStatus = String(order.paymentStatus || "").toLowerCase();
+  return (
+    orderStatus === "completed" ||
+    orderStatus === "paid" ||
+    paymentStatus === "paid"
+  );
 }
 
 export default function BuyerDashboardPage() {
@@ -95,11 +108,13 @@ export default function BuyerDashboardPage() {
             ? extractArray<unknown>(reviewsRes.value, ["items", "reviews"])
             : [];
 
-        const spent = orderList.reduce(
-          (sum, o) =>
-            sum + (Number(o.finalAmount ?? o.totalAmount ?? o.amount) || 0),
-          0,
-        );
+        const spent = orderList
+          .filter(isSettledOrder)
+          .reduce(
+            (sum, o) =>
+              sum + (Number(o.finalAmount ?? o.totalAmount ?? o.amount) || 0),
+            0,
+          );
 
         setOrders(orderList);
         setWishlistCount(wishList.length);
@@ -127,7 +142,9 @@ export default function BuyerDashboardPage() {
 
   const chartData = orders.slice(0, 6).map((o, idx) => ({
     label: `#${idx + 1}`,
-    amount: Number(o.finalAmount ?? o.totalAmount ?? o.amount) || 0,
+    amount: isSettledOrder(o)
+      ? Number(o.finalAmount ?? o.totalAmount ?? o.amount) || 0
+      : 0,
   }));
 
   const stats = [
@@ -257,7 +274,7 @@ export default function BuyerDashboardPage() {
                       {order._id}
                     </td>
                     <td className="px-5 py-3.5 capitalize">
-                      {order.orderStatus || order.status || "completed"}
+                      {order.orderStatus || order.status || "pending"}
                     </td>
                     <td className="px-5 py-3.5 font-semibold">
                       $

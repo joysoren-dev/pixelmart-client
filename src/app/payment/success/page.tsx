@@ -5,10 +5,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Loader2, ShoppingBag } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { useApp } from "@/components/providers/AppProviders";
 
 export default function PaymentSuccessPage() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("session_id");
+  const { clearCart } = useApp();
+
   const [verifying, setVerifying] = useState(Boolean(sessionId));
   const [verified, setVerified] = useState(!sessionId);
   const [error, setError] = useState("");
@@ -22,18 +25,22 @@ export default function PaymentSuccessPage() {
           method: "POST",
           body: JSON.stringify({ sessionId }),
         });
-        if (active) {
-          setVerified(true);
-          setError("");
+        if (!active) return;
+        clearCart();
+        try {
+          sessionStorage.removeItem("pixelmart_pending_checkout");
+        } catch {
+          // ignore
         }
+        setVerified(true);
+        setError("");
       } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error
-              ? err.message
-              : "Could not verify payment session.",
-          );
-        }
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Could not verify payment session.",
+        );
       } finally {
         if (active) setVerifying(false);
       }
@@ -42,7 +49,7 @@ export default function PaymentSuccessPage() {
     return () => {
       active = false;
     };
-  }, [sessionId]);
+  }, [sessionId, clearCart]);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-20 text-center space-y-5">

@@ -21,6 +21,8 @@ interface ProductCardProps {
 const FALLBACK_THUMBNAIL =
   "https://images.unsplash.com/photo-1558655146-9f40138edfeb?w=1200&q=80";
 
+const isValidObjectId = (id: string) => /^[a-f\d]{24}$/i.test(id);
+
 export default function ProductCard({
   product,
   rank,
@@ -48,6 +50,14 @@ export default function ProductCard({
 
   async function handleWishlist() {
     if (toggling) return;
+
+    if (!isValidObjectId(product._id)) {
+      toast.error("Demo items cannot be saved to wishlist", {
+        id: `wishlist-${product._id}`,
+      });
+      return;
+    }
+
     setToggling(true);
     const prev = wishlisted;
     const next = !prev;
