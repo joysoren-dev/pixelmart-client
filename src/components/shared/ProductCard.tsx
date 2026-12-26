@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Heart, ShoppingBag, Star } from "lucide-react";
+import { ExternalLink, Heart, ShoppingBag, Star } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { useApp } from "@/components/providers/AppProviders";
@@ -13,6 +13,9 @@ interface ProductCardProps {
     imageUrl?: string;
     title?: string;
     images?: string[];
+    productType?: "native" | "affiliate" | string;
+    affiliateUrl?: string;
+    category?: string;
   };
   rank?: number;
   initialWishlisted?: boolean;
@@ -39,6 +42,8 @@ export default function ProductCard({
     FALLBACK_THUMBNAIL;
 
   const displayName = product.name || product.title || "Untitled Asset";
+  const isAffiliate =
+    product.productType === "affiliate" && Boolean(product.affiliateUrl);
 
   const [imgSrc, setImgSrc] = useState(imageSrc);
 
@@ -104,11 +109,19 @@ export default function ProductCard({
           </span>
         )}
 
-        {!rank && (product.categoryName || product.fileType) && (
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[var(--bg-surface)]/90 backdrop-blur-md border border-[var(--border-subtle)] text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
-            {product.categoryName || product.fileType}
+        {!rank && isAffiliate && (
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-semibold shadow-sm">
+            Affiliate Deal
           </span>
         )}
+
+        {!rank &&
+          !isAffiliate &&
+          (product.categoryName || product.category || product.fileType) && (
+            <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[var(--bg-surface)]/90 backdrop-blur-md border border-[var(--border-subtle)] text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+              {product.categoryName || product.category || product.fileType}
+            </span>
+          )}
 
         <motion.button
           type="button"
@@ -170,15 +183,28 @@ export default function ProductCard({
           >
             Details
           </Link>
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
-            onClick={() => addToCart(product)}
-            className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-medium text-white cursor-pointer transition"
-          >
-            <ShoppingBag className="w-3.5 h-3.5" />
-            Add Cart
-          </motion.button>
+
+          {isAffiliate ? (
+            <a
+              href={product.affiliateUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-medium text-white cursor-pointer transition"
+            >
+              Get Deal
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          ) : (
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => addToCart(product)}
+              className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs sm:text-sm font-medium text-white cursor-pointer transition"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" />
+              Add Cart
+            </motion.button>
+          )}
         </div>
       </div>
     </motion.article>
