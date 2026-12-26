@@ -8,24 +8,52 @@ import ProductCard from "@/components/shared/ProductCard";
 import { SkeletonGrid } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
 
-interface SellerProfileResponse {
-  seller?: {
-    _id: string;
-    name: string;
-    bio?: string;
-    image?: string;
-    storeName?: string;
-    verified?: boolean;
-  };
-  products?: ProductItem[];
+interface SellerProfile {
+  _id: string;
+  id?: string;
+  name: string;
+  bio?: string;
+  image?: string;
+  storeName?: string;
+  verified?: boolean;
+}
+
+function extractProducts(res: unknown): ProductItem[] {
+  if (Array.isArray(res)) return res as ProductItem[];
+  if (!res || typeof res !== "object") return [];
+  const obj = res as Record<string, unknown>;
+  if (Array.isArray(obj.items)) return obj.items as ProductItem[];
+  if (Array.isArray(obj.products)) return obj.products as ProductItem[];
+  if (Array.isArray(obj.data)) return obj.data as ProductItem[];
+  if (obj.data && typeof obj.data === "object") {
+    const dataObj = obj.data as Record<string, unknown>;
+    if (Array.isArray(dataObj.items))
+      return dataObj.data ? (dataObj.items as ProductItem[]) : [];
+    if (Array.isArray(dataObj.products))
+      return dataObj.products as ProductItem[];
+  }
+  return [];
+}
+
+function extractCreators(res: unknown): SellerProfile[] {
+  if (Array.isArray(res)) return res as SellerProfile[];
+  if (!res || typeof res !== "object") return [];
+  const obj = res as Record<string, unknown>;
+  if (Array.isArray(obj.creators)) return obj.creators as SellerProfile[];
+  if (Array.isArray(obj.data)) return obj.data as SellerProfile[];
+  if (obj.data && typeof obj.data === "object") {
+    const dataObj = obj.data as Record<string, unknown>;
+    if (Array.isArray(dataObj.creators))
+      return dataObj.creators as SellerProfile[];
+  }
+  return [];
 }
 
 export default function PublicSellerPage() {
   const params = useParams<{ id: string }>();
   const id = params?.id || "";
   const [loading, setLoading] = useState(true);
-  const [seller, setSeller] =
-    useState<SellerProfileResponse["seller"]>(undefined);
+  const [seller, setSeller] = useState<SellerProfile | undefined>(undefined);
   const [products, setProducts] = useState<ProductItem[]>([]);
 
   useEffect(() => {
@@ -34,23 +62,17 @@ export default function PublicSellerPage() {
     async function load() {
       try {
         const [prodRes, creatorsRes] = await Promise.allSettled([
-          apiFetch<{ products?: ProductItem[] } | ProductItem[]>(
-            `/api/products?sellerId=${encodeURIComponent(id)}`,
-          ),
-          apiFetch<{ creators?: SellerProfileResponse["seller"][] }>(
-            "/api/users/featured-creators",
-          ),
+          apiFetch<unknown>(`/api/products?sellerId=${encodeURIComponent(id)}`),
+          apiFetch<unknown>("/api/users/featured-creators"),
         ]);
         if (!active) return;
 
         if (prodRes.status === "fulfilled") {
-          const val = prodRes.value;
-          setProducts(Array.isArray(val) ? val : val.products || []);
+          setProducts(extractProducts(prodRes.value));
         }
         if (creatorsRes.status === "fulfilled") {
-          const found = (creatorsRes.value.creators || []).find(
-            (c) => c?._id === id,
-          );
+          const creators = extractCreators(creatorsRes.value);
+          const found = creators.find((c) => (c?._id || c?.id) === id);
           if (found) setSeller(found);
         }
       } finally {
