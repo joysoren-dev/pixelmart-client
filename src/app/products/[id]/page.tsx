@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { findDemoProduct } from "@/lib/demo-products";
 import { useApp } from "@/components/providers/AppProviders";
+import { useSession } from "@/lib/auth-client";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import EmptyState from "@/components/shared/EmptyState";
 
@@ -44,6 +45,7 @@ export default function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { addToCart } = useApp();
+  const { data: session } = useSession();
 
   const [product, setProduct] = useState<ProductItem | null>(null);
   const [isDemo, setIsDemo] = useState(false);
@@ -190,9 +192,18 @@ export default function ProductDetailsPage() {
     ? rawProduct.tags.map((t) => String(t)).filter(Boolean)
     : [];
   const productIdForApi = String(product._id || id || "").trim();
+  const loginRedirectHref = `/login?redirect=${encodeURIComponent(`/products/${productIdForApi}`)}`;
 
   async function handleToggleWishlist() {
     if (!productIdForApi || wishlistBusy) return;
+
+    if (!session?.user && !isDemo) {
+      toast.info("Please log in to save items to your wishlist.", {
+        id: `wishlist-auth-${productIdForApi}`,
+      });
+      router.push(loginRedirectHref);
+      return;
+    }
 
     if (isDemo || !API_BASE) {
       const next = !wishlisted;
@@ -218,9 +229,7 @@ export default function ProductDetailsPage() {
         toast.error("Please log in to save items to your wishlist.", {
           id: `wishlist-auth-${productIdForApi}`,
         });
-        router.push(
-          `/login?redirect=${encodeURIComponent(`/products/${productIdForApi}`)}`,
-        );
+        router.push(loginRedirectHref);
         return;
       }
 
@@ -249,6 +258,13 @@ export default function ProductDetailsPage() {
   async function handleSubmitReview(e: React.FormEvent) {
     e.preventDefault();
     if (!productIdForApi || submittingReview) return;
+
+    if (!session?.user) {
+      toast.info("Please log in to submit a review.");
+      router.push(loginRedirectHref);
+      return;
+    }
+
     if (!comment.trim()) {
       toast.error("Please write a review comment.");
       return;
@@ -269,9 +285,14 @@ export default function ProductDetailsPage() {
       setRating(5);
       await loadReviews();
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Failed to submit review",
-      );
+      const message =
+        err instanceof Error ? err.message : "Failed to submit review";
+      if (/401|unauthorized|unauthenticated|log in|sign in/i.test(message)) {
+        toast.info("Session expired. Redirecting to login...");
+        router.push(loginRedirectHref);
+        return;
+      }
+      toast.error(message);
     } finally {
       setSubmittingReview(false);
     }
@@ -430,49 +451,62 @@ export default function ProductDetailsPage() {
           </span>
         </div>
 
-        {!isDemo && (
-          <form
-            onSubmit={handleSubmitReview}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold">Write a Review</h3>
-              <div className="flex items-center gap-1">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => setRating(n)}
-                    aria-label={`Rate ${n} stars`}
-                    className="p-0.5 cursor-pointer"
-                  >
-                    <Star
-                      className={`w-4 h-4 ${
-                        n <= rating
-                          ? "text-amber-500 fill-amber-500"
-                          : "text-[var(--text-muted)]"
-                      }`}
-                    />
-                  </button>
-                ))}
-              </div>
-            </div>
-            <textarea
-              rows={3}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              placeholder="Share your feedback about this product..."
-              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-sm focus:outline-none focus:border-indigo-500"
-            />
-            <button
-              type="submit"
-              disabled={submittingReview}
-              className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+        {!isDemo &&
+          (session?.user ? (
+            <form
+              onSubmit={handleSubmitReview}
+              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3"
             >
-              {submittingReview ? "Submitting..." : "Submit Review"}
-            </button>
-          </form>
-        )}
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold">Write a Review</h3>
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setRating(n)}
+                      aria-label={`Rate ${n} stars`}
+                      className="p-0.5 cursor-pointer"
+                    >
+                      <Star
+                        className={`w-4 h-4 ${
+                          n <= rating
+                            ? "text-amber-500 fill-amber-500"
+                            : "text-[var(--text-muted)]"
+                        }`}
+                      />
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <textarea
+                rows={3}
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                placeholder="Share your feedback about this product..."
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-sm focus:outline-none focus:border-indigo-500"
+              />
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+              >
+                {submittingReview ? "Submitting..." : "Submit Review"}
+              </button>
+            </form>
+          ) : (
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <p className="text-sm text-[var(--text-muted)]">
+                Log in to write a verified review for this product.
+              </p>
+              <Link
+                href={loginRedirectHref}
+                className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white shrink-0 transition"
+              >
+                Log in to review
+              </Link>
+            </div>
+          ))}
 
         {reviews.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">

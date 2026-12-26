@@ -1,9 +1,31 @@
+"use client";
+
 import Link from "next/link";
 import { Mail, Phone, MapPin, Sparkles } from "lucide-react";
+import { useSession } from "@/lib/auth-client";
 import ScrollTopButton from "./ScrollTopButton";
 import CopyrightYear from "./CopyrightYear";
 
 export default function Footer() {
+  const { data: session } = useSession();
+  const role = (session?.user as { role?: string } | undefined)?.role;
+
+  const workspaceHref = !session?.user
+    ? "/login"
+    : role === "admin"
+      ? "/dashboard/admin"
+      : role === "seller"
+        ? "/dashboard/seller"
+        : "/dashboard/buyer";
+
+  const workspaceLabel = !session?.user
+    ? "Sign In"
+    : role === "admin"
+      ? "Admin Dashboard"
+      : role === "seller"
+        ? "Seller Dashboard"
+        : "Buyer Dashboard";
+
   return (
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] mt-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
@@ -95,10 +117,10 @@ export default function Footer() {
             </li>
             <li>
               <Link
-                href="/dashboard/buyer"
+                href={workspaceHref}
                 className="hover:text-indigo-600 transition"
               >
-                Buyer Dashboard
+                {workspaceLabel}
               </Link>
             </li>
           </ul>

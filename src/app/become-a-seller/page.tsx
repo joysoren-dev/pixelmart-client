@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
 import {
   Store,
@@ -16,6 +17,7 @@ import {
   Clock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useSession } from "@/lib/auth-client";
 import { apiFetch } from "@/lib/api";
 
 const BENEFITS = [
@@ -60,15 +62,36 @@ const STEPS = [
 ];
 
 export default function BecomeASellerPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
+
   const [storeName, setStoreName] = useState("");
   const [portfolioUrl, setPortfolioUrl] = useState("");
   const [storeDescription, setStoreDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      toast.info("Please log in to apply as a seller.", {
+        id: "seller-auth",
+      });
+      router.replace("/login?redirect=/become-a-seller");
+    }
+  }, [isPending, session, router]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!storeName.trim() || !storeDescription.trim() || submitting) return;
+
+    if (!session?.user) {
+      toast.info("Please log in to submit a seller application.", {
+        id: "seller-auth",
+      });
+      router.push("/login?redirect=/become-a-seller");
+      return;
+    }
+
     setSubmitting(true);
     toast.loading("Submitting seller application...", { id: "seller-apply" });
 
@@ -86,13 +109,28 @@ export default function BecomeASellerPage() {
         id: "seller-apply",
       });
     } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Sign in as a buyer to apply.",
-        { id: "seller-apply" },
-      );
+      const message =
+        err instanceof Error ? err.message : "Sign in as a buyer to apply.";
+      if (/401|unauthorized|unauthenticated|log in|sign in/i.test(message)) {
+        toast.info("Session expired. Redirecting to login...", {
+          id: "seller-apply",
+        });
+        router.push("/login?redirect=/become-a-seller");
+        return;
+      }
+      toast.error(message, { id: "seller-apply" });
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (isPending || !session?.user) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+        <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+        Redirecting to login...
+      </div>
+    );
   }
 
   return (
