@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
+  ExternalLink,
   Heart,
   ShoppingBag,
   Star,
@@ -35,6 +36,7 @@ interface ProductReviewItem {
   rating?: number;
   comment?: string;
   reviewerName?: string;
+  buyerName?: string;
   createdAt?: string;
 }
 
@@ -49,6 +51,29 @@ export default function ProductDetailsPage() {
   const [wishlisted, setWishlisted] = useState(false);
   const [wishlistBusy, setWishlistBusy] = useState(false);
   const [reviews, setReviews] = useState<ProductReviewItem[]>([]);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const loadReviews = useCallback(async () => {
+    if (!id || isDemo) return;
+    try {
+      const res = await apiFetch<
+        | { data?: ProductReviewItem[]; reviews?: ProductReviewItem[] }
+        | ProductReviewItem[]
+      >(`/api/reviews/product/${id}`);
+      const list = Array.isArray(res)
+        ? res
+        : Array.isArray(res?.data)
+          ? res.data
+          : Array.isArray(res?.reviews)
+            ? res.reviews
+            : [];
+      setReviews(list);
+    } catch {
+      setReviews([]);
+    }
+  }, [id, isDemo]);
 
   useEffect(() => {
     let active = true;
@@ -95,32 +120,8 @@ export default function ProductDetailsPage() {
   }, [id]);
 
   useEffect(() => {
-    let active = true;
-    async function loadReviews() {
-      if (!id || isDemo) return;
-      try {
-        const res = await apiFetch<
-          | { data?: ProductReviewItem[]; reviews?: ProductReviewItem[] }
-          | ProductReviewItem[]
-        >(`/api/reviews/product/${id}`);
-        if (!active) return;
-        const list = Array.isArray(res)
-          ? res
-          : Array.isArray(res?.data)
-            ? res.data
-            : Array.isArray(res?.reviews)
-              ? res.reviews
-              : [];
-        setReviews(list);
-      } catch {
-        if (active) setReviews([]);
-      }
-    }
     loadReviews();
-    return () => {
-      active = false;
-    };
-  }, [id, isDemo]);
+  }, [loadReviews]);
 
   const pricing = useMemo(() => {
     if (!product) {
@@ -161,6 +162,11 @@ export default function ProductDetailsPage() {
   }
 
   const rawProduct = product as unknown as Record<string, unknown>;
+  const isAffiliate =
+    rawProduct.productType === "affiliate" &&
+    typeof rawProduct.affiliateUrl === "string" &&
+    rawProduct.affiliateUrl.trim().length > 0;
+  const affiliateUrl = String(rawProduct.affiliateUrl || "").trim();
   const ratingValue = toSafeNumber(
     product.averageRating ?? rawProduct.rating,
     0,
@@ -237,6 +243,37 @@ export default function ProductDetailsPage() {
       toast.error(message, { id: `wishlist-err-${productIdForApi}` });
     } finally {
       setWishlistBusy(false);
+    }
+  }
+
+  async function handleSubmitReview(e: React.FormEvent) {
+    e.preventDefault();
+    if (!productIdForApi || submittingReview) return;
+    if (!comment.trim()) {
+      toast.error("Please write a review comment.");
+      return;
+    }
+
+    setSubmittingReview(true);
+    try {
+      await apiFetch("/api/reviews", {
+        method: "POST",
+        body: JSON.stringify({
+          productId: productIdForApi,
+          rating,
+          comment: comment.trim(),
+        }),
+      });
+      toast.success("Review submitted!");
+      setComment("");
+      setRating(5);
+      await loadReviews();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to submit review",
+      );
+    } finally {
+      setSubmittingReview(false);
     }
   }
 
@@ -337,14 +374,26 @@ export default function ProductDetailsPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => addToCart(product)}
-              className="inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white cursor-pointer transition"
-            >
-              <ShoppingBag className="w-4 h-4" />
-              Add to Cart
-            </button>
+            {isAffiliate ? (
+              <a
+                href={affiliateUrl}
+                target="_blank"
+                rel="noopener noreferrer sponsored"
+                className="inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white cursor-pointer transition"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Get Deal
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => addToCart(product)}
+                className="inline-flex items-center justify-center gap-2 h-11 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white cursor-pointer transition"
+              >
+                <ShoppingBag className="w-4 h-4" />
+                Add to Cart
+              </button>
+            )}
             <button
               type="button"
               onClick={handleToggleWishlist}
@@ -366,22 +415,68 @@ export default function ProductDetailsPage() {
 
           <div className="flex items-center gap-2 text-xs text-[var(--text-muted)] pt-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-            Instant secure download after checkout verification.
+            {isAffiliate
+              ? "Redirects to verified partner deal page."
+              : "Instant secure download after checkout verification."}
           </div>
         </div>
       </div>
 
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-semibold">Verified Customer Reviews</h2>
           <span className="text-xs text-[var(--text-muted)]">
             {reviews.length} shown
           </span>
         </div>
+
+        {!isDemo && (
+          <form
+            onSubmit={handleSubmitReview}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Write a Review</h3>
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setRating(n)}
+                    aria-label={`Rate ${n} stars`}
+                    className="p-0.5 cursor-pointer"
+                  >
+                    <Star
+                      className={`w-4 h-4 ${
+                        n <= rating
+                          ? "text-amber-500 fill-amber-500"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    />
+                  </button>
+                ))}
+              </div>
+            </div>
+            <textarea
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Share your feedback about this product..."
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-sm focus:outline-none focus:border-indigo-500"
+            />
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+            >
+              {submittingReview ? "Submitting..." : "Submit Review"}
+            </button>
+          </form>
+        )}
+
         {reviews.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">
-            No reviews yet. Buyers who purchase this asset can submit a review
-            from their dashboard or verified purchase flow.
+            No reviews yet. Be the first to share a review.
           </p>
         ) : (
           <div className="space-y-3">
@@ -392,7 +487,7 @@ export default function ProductDetailsPage() {
               >
                 <div className="flex items-center justify-between text-sm">
                   <span className="font-medium">
-                    {rev.reviewerName || "Verified Buyer"}
+                    {rev.reviewerName || rev.buyerName || "Verified Buyer"}
                   </span>
                   <span className="inline-flex items-center gap-1 text-amber-500 font-semibold">
                     <Star className="w-3.5 h-3.5 fill-current" />
