@@ -1,17 +1,76 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { Loader2, UserCheck } from "lucide-react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { ImagePlus, Loader2, Trash2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { useSession } from "@/lib/auth-client";
 
+interface MeResponse {
+  success?: boolean;
+  data?: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    bio?: string;
+    image?: string;
+  };
+}
+
 export default function BuyerProfilePage() {
   const { data: session } = useSession();
   const [name, setName] = useState(session?.user?.name || "");
+  const [image, setImage] = useState(session?.user?.image || "");
   const [phone, setPhone] = useState("");
   const [bio, setBio] = useState("");
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfile() {
+      try {
+        const res = await apiFetch<MeResponse>("/api/users/me");
+        const user = res?.data;
+        if (!active || !user) return;
+        if (user.name) setName(user.name);
+        if (user.image) setImage(user.image);
+        if (user.phone) setPhone(user.phone);
+        if (user.bio) setBio(user.bio);
+      } catch {
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    loadProfile();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const allowed = ["image/png", "image/jpeg", "image/webp"];
+    if (!allowed.includes(file.type)) {
+      toast.error("Only PNG, JPG, or WEBP images are allowed.");
+      return;
+    }
+
+    if (file.size > 1024 * 1024) {
+      toast.error("Please select an image under 1MB.");
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setImage(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
@@ -22,9 +81,10 @@ export default function BuyerProfilePage() {
       await apiFetch("/api/users/me", {
         method: "PATCH",
         body: JSON.stringify({
-          name: name.trim() || undefined,
-          phone: phone.trim() || undefined,
-          bio: bio.trim() || undefined,
+          name: name.trim(),
+          image: image.trim(),
+          phone: phone.trim(),
+          bio: bio.trim(),
         }),
       });
       toast.success("Profile updated.", { id: "buyer-profile" });
@@ -36,6 +96,11 @@ export default function BuyerProfilePage() {
       setSaving(false);
     }
   }
+
+  const initials = (name || session?.user?.name || session?.user?.email || "U")
+    .trim()
+    .slice(0, 2)
+    .toUpperCase();
 
   return (
     <form
@@ -54,6 +119,59 @@ export default function BuyerProfilePage() {
         </div>
       </div>
 
+      <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+        <div className="w-20 h-20 rounded-full overflow-hidden border border-[var(--border-subtle)] bg-indigo-500/10 flex items-center justify-center shrink-0">
+          {image ? (
+            <img
+              src={image}
+              alt={name || "Profile"}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <span className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
+              {initials}
+            </span>
+          )}
+        </div>
+
+        <div className="flex-1 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-canvas)] text-xs font-medium cursor-pointer">
+              <ImagePlus className="w-4 h-4" />
+              Select Image
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </label>
+
+            {image && (
+              <button
+                type="button"
+                onClick={() => setImage("")}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-500/30 text-red-500 hover:bg-red-500/10 text-xs font-medium cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Remove
+              </button>
+            )}
+          </div>
+
+          <input
+            type="text"
+            value={image}
+            onChange={(e) => setImage(e.target.value)}
+            placeholder="Or paste image URL (https://...)"
+            className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
+          />
+          <p className="text-[11px] text-[var(--text-muted)]">
+            PNG, JPG, or WEBP (max 1MB) or paste a direct image URL.
+          </p>
+        </div>
+      </div>
+
       <div className="space-y-1.5">
         <label className="text-xs font-medium text-[var(--text-muted)]">
           Name
@@ -62,8 +180,9 @@ export default function BuyerProfilePage() {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Joy Soren"
-          className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+          placeholder="Your name"
+          disabled={loading}
+          className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm disabled:opacity-60"
         />
       </div>
 
@@ -75,8 +194,9 @@ export default function BuyerProfilePage() {
           type="tel"
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
-          placeholder="+880 1850794723"
-          className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+          placeholder="+880 1XXXXXXXXX"
+          disabled={loading}
+          className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm disabled:opacity-60"
         />
       </div>
 
@@ -89,13 +209,14 @@ export default function BuyerProfilePage() {
           value={bio}
           onChange={(e) => setBio(e.target.value)}
           placeholder="Short bio..."
-          className="w-full p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+          disabled={loading}
+          className="w-full p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm disabled:opacity-60"
         />
       </div>
 
       <button
         type="submit"
-        disabled={saving}
+        disabled={saving || loading}
         aria-busy={saving}
         className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-medium text-white disabled:opacity-60 cursor-pointer"
       >
