@@ -201,6 +201,15 @@ function ExploreContent() {
       });
     }
 
+    // Keep native (original) products always before affiliate deals
+    list.sort((a, b) => {
+      const aType = (a as unknown as Record<string, unknown>).productType;
+      const bType = (b as unknown as Record<string, unknown>).productType;
+      const aRank = aType === "affiliate" ? 1 : 0;
+      const bRank = bType === "affiliate" ? 1 : 0;
+      return aRank - bRank;
+    });
+
     return list;
   }, [products, productType, category, sort]);
 
