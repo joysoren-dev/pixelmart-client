@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Check, X, Archive, Trash2 } from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { Check, X, Archive, Trash2, Link2, Eraser, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
@@ -12,7 +12,27 @@ interface AdminProduct extends ProductItem {
   title?: string;
   status?: "pending" | "approved" | "rejected" | "archived";
   rejectionReason?: string;
+  productType?: "native" | "affiliate" | string;
+  affiliateUrl?: string;
 }
+
+interface NewAffiliateForm {
+  title: string;
+  category: string;
+  price: string;
+  thumbnail: string;
+  affiliateUrl: string;
+  description: string;
+}
+
+const EMPTY_AFFILIATE_FORM: NewAffiliateForm = {
+  title: "",
+  category: "AI Tools",
+  price: "0",
+  thumbnail: "",
+  affiliateUrl: "",
+  description: "",
+};
 
 function getProductTitle(p: AdminProduct): string {
   return p.title || p.name || p._id;
@@ -25,25 +45,38 @@ function getDisplayPrice(p: AdminProduct): number {
   return base;
 }
 
+function isAffiliateProduct(p: AdminProduct): boolean {
+  return p.productType === "affiliate" || Boolean(p.affiliateUrl?.trim());
+}
+
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<AdminProduct[]>([]);
   const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<"all" | "affiliate">("all");
   const [rejectTarget, setRejectTarget] = useState<AdminProduct | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
+  const [affiliateTarget, setAffiliateTarget] = useState<AdminProduct | null>(
+    null,
+  );
+  const [affiliateUrlInput, setAffiliateUrlInput] = useState("");
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [newAffiliate, setNewAffiliate] =
+    useState<NewAffiliateForm>(EMPTY_AFFILIATE_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdminProduct | null>(null);
   const [busy, setBusy] = useState(false);
 
+  async function fetchAdminProducts() {
+    const res = await apiFetch<
+      { data?: AdminProduct[]; products?: AdminProduct[] } | AdminProduct[]
+    >("/api/admin/products");
+    return Array.isArray(res) ? res : res?.data || res?.products || [];
+  }
+
   useEffect(() => {
     let active = true;
-    apiFetch<
-      { data?: AdminProduct[]; products?: AdminProduct[] } | AdminProduct[]
-    >("/api/admin/products")
-      .then((res) => {
-        if (!active) return;
-        const list = Array.isArray(res)
-          ? res
-          : res?.data || res?.products || [];
-        setProducts(list);
+    fetchAdminProducts()
+      .then((list) => {
+        if (active) setProducts(list);
       })
       .catch(() => active && setProducts([]))
       .finally(() => active && setLoading(false));
@@ -83,6 +116,106 @@ export default function AdminProductsPage() {
     }
   }
 
+  async function saveAffiliateUrl(productId: string, nextUrl: string) {
+    const trimmed = nextUrl.trim();
+    if (trimmed && !/^https?:\/\//i.test(trimmed)) {
+      toast.error("Enter a valid http:// or https:// URL.");
+      return;
+    }
+
+    setBusy(true);
+    toast.loading(
+      trimmed ? "Saving affiliate URL..." : "Removing affiliate URL...",
+      { id: `prod-aff-${productId}` },
+    );
+
+    try {
+      await apiFetch(`/api/products/${productId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ affiliateUrl: trimmed }),
+      });
+      setProducts((prev) =>
+        prev.map((p) =>
+          p._id === productId ? { ...p, affiliateUrl: trimmed } : p,
+        ),
+      );
+      toast.success(
+        trimmed ? "Affiliate URL updated." : "Affiliate URL removed.",
+        { id: `prod-aff-${productId}` },
+      );
+      setAffiliateTarget(null);
+      setAffiliateUrlInput("");
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Affiliate URL update failed.",
+        { id: `prod-aff-${productId}` },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleAddAffiliateProduct(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+
+    const title = newAffiliate.title.trim();
+    const affiliateUrl = newAffiliate.affiliateUrl.trim();
+    const thumbnail = newAffiliate.thumbnail.trim();
+    const description = newAffiliate.description.trim();
+    const price = Number(newAffiliate.price) || 0;
+
+    if (!title || !affiliateUrl) {
+      toast.error("Title and Affiliate URL are required.");
+      return;
+    }
+    if (!/^https?:\/\//i.test(affiliateUrl)) {
+      toast.error("Enter a valid http:// or https:// Affiliate URL.");
+      return;
+    }
+
+    setBusy(true);
+    toast.loading("Adding affiliate product...", { id: "prod-aff-add" });
+
+    try {
+      await apiFetch("/api/products", {
+        method: "POST",
+        body: JSON.stringify({
+          name: title,
+          title,
+          categoryName: newAffiliate.category.trim() || "AI Tools",
+          category: newAffiliate.category.trim() || "AI Tools",
+          price,
+          thumbnail:
+            thumbnail ||
+            "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80",
+          shortDescription: description || "Curated partner affiliate deal.",
+          fullDescription: description || "Curated partner affiliate deal.",
+          description: description || "Curated partner affiliate deal.",
+          productType: "affiliate",
+          affiliateUrl,
+          fileType: "External Link",
+          fileSize: "Web",
+          status: "approved",
+        }),
+      });
+
+      const refreshed = await fetchAdminProducts();
+      setProducts(refreshed);
+      setAddModalOpen(false);
+      setNewAffiliate(EMPTY_AFFILIATE_FORM);
+      setFilter("affiliate");
+      toast.success("Affiliate product added.", { id: "prod-aff-add" });
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to add affiliate product.",
+        { id: "prod-aff-add" },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleConfirmReject() {
     if (!rejectTarget || !rejectionReason.trim() || busy) return;
     setBusy(true);
@@ -119,16 +252,62 @@ export default function AdminProductsPage() {
 
   if (loading) return <TableSkeleton rows={5} cols={4} />;
 
+  const visibleProducts =
+    filter === "affiliate"
+      ? products.filter((p) => isAffiliateProduct(p))
+      : products;
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-bold">Products Moderation</h1>
-        <p className="text-sm text-[var(--text-muted)]">
-          Approve pending submissions, reject with a reason, or archive items.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold">
+            Products Moderation
+          </h1>
+          <p className="text-sm text-[var(--text-muted)]">
+            Approve pending submissions, reject with a reason, manage affiliate
+            URLs, or add new affiliate deals.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={() => setAddModalOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium cursor-pointer transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Add Affiliate Product
+          </button>
+
+          <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setFilter("all")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                filter === "all"
+                  ? "bg-indigo-600 text-white"
+                  : "text-[var(--text-muted)]"
+              }`}
+            >
+              All ({products.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setFilter("affiliate")}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer ${
+                filter === "affiliate"
+                  ? "bg-indigo-600 text-white"
+                  : "text-[var(--text-muted)]"
+              }`}
+            >
+              Affiliate ({products.filter((p) => isAffiliateProduct(p)).length})
+            </button>
+          </div>
+        </div>
       </div>
 
-      {products.length === 0 ? (
+      {visibleProducts.length === 0 ? (
         <EmptyState
           title="No products to moderate"
           description="Seller submissions across all statuses will appear here."
@@ -146,11 +325,20 @@ export default function AdminProductsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {products.map((p) => {
+                {visibleProducts.map((p) => {
                   const title = getProductTitle(p);
+                  const isAffiliate = isAffiliateProduct(p);
                   return (
                     <tr key={p._id}>
-                      <td className="px-5 py-4 font-semibold">{title}</td>
+                      <td className="px-5 py-4">
+                        <div className="font-semibold">{title}</div>
+                        {isAffiliate && (
+                          <div className="mt-1 text-xs text-[var(--text-muted)] truncate max-w-xs">
+                            Affiliate:{" "}
+                            {p.affiliateUrl ? p.affiliateUrl : "Not set"}
+                          </div>
+                        )}
+                      </td>
                       <td className="px-5 py-4">
                         ${getDisplayPrice(p).toFixed(2)}
                       </td>
@@ -182,6 +370,33 @@ export default function AdminProductsPage() {
                             <X className="w-3.5 h-3.5" />
                             Reject
                           </button>
+                          {isAffiliate && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setAffiliateTarget(p);
+                                  setAffiliateUrlInput(p.affiliateUrl || "");
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-cyan-500/30 text-cyan-700 dark:text-cyan-300 text-xs disabled:opacity-50 cursor-pointer"
+                              >
+                                <Link2 className="w-3.5 h-3.5" />
+                                Edit URL
+                              </button>
+                              {p.affiliateUrl && (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => saveAffiliateUrl(p._id, "")}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/30 text-amber-700 dark:text-amber-300 text-xs disabled:opacity-50 cursor-pointer"
+                                >
+                                  <Eraser className="w-3.5 h-3.5" />
+                                  Remove URL
+                                </button>
+                              )}
+                            </>
+                          )}
                           <button
                             type="button"
                             disabled={busy}
@@ -207,6 +422,200 @@ export default function AdminProductsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {addModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleAddAffiliateProduct}
+            className="w-full max-w-lg rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4"
+          >
+            <h2 className="text-lg font-bold">Add Affiliate Product</h2>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Product Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newAffiliate.title}
+                  onChange={(e) =>
+                    setNewAffiliate((prev) => ({
+                      ...prev,
+                      title: e.target.value,
+                    }))
+                  }
+                  placeholder="e.g., vidBoard AI"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Category
+                  </label>
+                  <input
+                    type="text"
+                    value={newAffiliate.category}
+                    onChange={(e) =>
+                      setNewAffiliate((prev) => ({
+                        ...prev,
+                        category: e.target.value,
+                      }))
+                    }
+                    placeholder="AI Tools"
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Price (USD)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={newAffiliate.price}
+                    onChange={(e) =>
+                      setNewAffiliate((prev) => ({
+                        ...prev,
+                        price: e.target.value,
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Affiliate URL *
+                </label>
+                <input
+                  type="url"
+                  required
+                  value={newAffiliate.affiliateUrl}
+                  onChange={(e) =>
+                    setNewAffiliate((prev) => ({
+                      ...prev,
+                      affiliateUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://appsumo.com/..."
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Thumbnail URL
+                </label>
+                <input
+                  type="url"
+                  value={newAffiliate.thumbnail}
+                  onChange={(e) =>
+                    setNewAffiliate((prev) => ({
+                      ...prev,
+                      thumbnail: e.target.value,
+                    }))
+                  }
+                  placeholder="https://images.unsplash.com/..."
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={3}
+                  value={newAffiliate.description}
+                  onChange={(e) =>
+                    setNewAffiliate((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                  placeholder="Short summary of the deal..."
+                  className="w-full p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAddModalOpen(false);
+                  setNewAffiliate(EMPTY_AFFILIATE_FORM);
+                }}
+                className="px-4 py-2 rounded-xl border border-[var(--border-subtle)] text-sm cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm disabled:opacity-60 cursor-pointer"
+              >
+                Add Product
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {affiliateTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
+            <h2 className="text-lg font-bold">
+              Affiliate URL — &ldquo;{getProductTitle(affiliateTarget)}&rdquo;
+            </h2>
+            <input
+              type="url"
+              value={affiliateUrlInput}
+              onChange={(e) => setAffiliateUrlInput(e.target.value)}
+              placeholder="https://appsumo.com/..."
+              className="w-full h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setAffiliateTarget(null);
+                  setAffiliateUrlInput("");
+                }}
+                className="px-4 py-2 rounded-xl border border-[var(--border-subtle)] text-sm cursor-pointer"
+              >
+                Cancel
+              </button>
+              {affiliateUrlInput.trim() && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => saveAffiliateUrl(affiliateTarget._id, "")}
+                  className="px-4 py-2 rounded-xl border border-amber-500/30 text-amber-700 dark:text-amber-300 text-sm disabled:opacity-60 cursor-pointer"
+                >
+                  Clear URL
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  saveAffiliateUrl(affiliateTarget._id, affiliateUrlInput)
+                }
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm disabled:opacity-60 cursor-pointer"
+              >
+                Save URL
+              </button>
+            </div>
           </div>
         </div>
       )}
