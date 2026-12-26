@@ -47,7 +47,7 @@ PixelMart separates public discovery, authenticated workflows, and role-based ad
 - `framer-motion`
 - `lucide-react`
 - `sonner`
-- `better-auth` *(verify exact client package name in `package.json`)*
+- `better-auth`
 
 ### Server (`pixelmart-server`)
 - `express`
@@ -55,7 +55,7 @@ PixelMart separates public discovery, authenticated workflows, and role-based ad
 - `typescript`, `tsx`
 - `better-auth`
 - `stripe`
-- `cors`, `dotenv` *(verify exact dependencies in `server/package.json`)*
+- `cors`, `dotenv`
 
 ## Environment Variables & Security
 
@@ -93,14 +93,6 @@ git clone https://github.com/joysoren-dev/pixelmart-server.git
 cd pixelmart-server
 npm install
 npm run dev
-
-## Submission Details
-
-- **Admin Email:** admin@pixelmart.com
-- **Admin Password:** Admin@2027
-- **Live Site Link:** https://pixelmart-client-gamma.vercel.app
-- **GitHub Repository (Server):** https://github.com/joysoren-dev/pixelmart-server
-- **GitHub Repository (Client):** https://github.com/joysoren-dev/pixelmart-client
 
 ## Author & Contact
 
