@@ -1,0 +1,8 @@
+﻿PixelMart Demo Asset Package
+============================
+Thank you for testing PixelMart!
+
+This is a sample downloadable file delivered for demo and mentor review purposes.
+In a production setup, this link points to the full packaged asset stored in cloud storage.
+
+Website: https://pixelmart-client-gamma.vercel.app
