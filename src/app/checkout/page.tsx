@@ -1,11 +1,13 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import { Trash2, Tag, Loader2, CreditCard } from "lucide-react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProviders";
+import { useSession } from "@/lib/auth-client";
 import { apiFetch } from "@/lib/api";
 import EmptyState from "@/components/shared/EmptyState";
 
@@ -23,6 +25,8 @@ function getCartItemId(item: Record<string, unknown>): string {
 }
 
 export default function CheckoutPage() {
+  const router = useRouter();
+  const { data: session, isPending } = useSession();
   const { cart, removeFromCart, clearCart } = useApp();
   const [showCoupon, setShowCoupon] = useState(false);
   const [couponCode, setCouponCode] = useState("");
@@ -38,6 +42,15 @@ export default function CheckoutPage() {
   );
 
   const total = Math.max(0, subtotal - appliedDiscount);
+
+  useEffect(() => {
+    if (!isPending && !session?.user) {
+      toast.info("Please log in to proceed with checkout.", {
+        id: "checkout-auth",
+      });
+      router.replace("/login?redirect=/checkout");
+    }
+  }, [isPending, session, router]);
 
   async function handleApplyCoupon(e: FormEvent) {
     e.preventDefault();
@@ -77,6 +90,14 @@ export default function CheckoutPage() {
 
   async function handleCheckout() {
     if (cart.length === 0 || checkingOut) return;
+
+    if (!session?.user) {
+      toast.info("Please log in to complete your payment.", {
+        id: "checkout-auth",
+      });
+      router.push("/login?redirect=/checkout");
+      return;
+    }
 
     const validItems = cart
       .map((item) => {
@@ -137,12 +158,27 @@ export default function CheckoutPage() {
       clearCart();
       toast.success("Order placed successfully.", { id: "stripe-checkout" });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Checkout failed.", {
-        id: "stripe-checkout",
-      });
+      const message = err instanceof Error ? err.message : "Checkout failed.";
+      if (/401|unauthorized|unauthenticated|log in|sign in/i.test(message)) {
+        toast.info("Session expired. Redirecting to login...", {
+          id: "stripe-checkout",
+        });
+        router.push("/login?redirect=/checkout");
+        return;
+      }
+      toast.error(message, { id: "stripe-checkout" });
     } finally {
       setCheckingOut(false);
     }
+  }
+
+  if (isPending || !session?.user) {
+    return (
+      <div className="max-w-3xl mx-auto px-4 py-16 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+        <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+        Redirecting to login...
+      </div>
+    );
   }
 
   if (cart.length === 0) {

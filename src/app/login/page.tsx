@@ -18,10 +18,20 @@ import {
 import { toast } from "sonner";
 import { signIn } from "@/lib/auth-client";
 
+function getSafeRedirectTarget(rawTarget: string | null): string {
+  if (!rawTarget) return "/dashboard/buyer";
+  if (rawTarget.startsWith("/") && !rawTarget.startsWith("//")) {
+    return rawTarget;
+  }
+  return "/dashboard/buyer";
+}
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl") || "/dashboard/buyer";
+  const targetPath = getSafeRedirectTarget(
+    searchParams.get("redirect") || searchParams.get("callbackUrl"),
+  );
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,7 +57,7 @@ function LoginForm() {
         return;
       }
       toast.success("Welcome back to PixelMart!", { id: "auth-login" });
-      router.push(callbackUrl);
+      router.push(targetPath);
       router.refresh();
     } catch {
       toast.error("Sign in failed. Please try again.", { id: "auth-login" });
@@ -60,9 +70,7 @@ function LoginForm() {
     if (googleLoading || loading) return;
     setGoogleLoading(true);
     try {
-      const fullCallback = callbackUrl.startsWith("http")
-        ? callbackUrl
-        : `${window.location.origin}${callbackUrl}`;
+      const fullCallback = `${window.location.origin}${targetPath}`;
       await signIn.social({
         provider: "google",
         callbackURL: fullCallback,
