@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -16,6 +16,11 @@ export const metadata: Metadata = {
   title: "PixelMart – Digital Product Marketplace",
   description:
     "Multi-vendor digital product marketplace with Stripe checkout, Better Auth, and Gemini AI recommendations.",
+  verification: {
+    other: {
+      "p:domain_verify": "960c6be459039ec4b32f86319d51d078",
+    },
+  },
 };
 
 export default function RootLayout({
