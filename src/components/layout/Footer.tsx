@@ -1,13 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { Mail, Phone, MapPin, Sparkles } from "lucide-react";
+import { Mail, Phone, MapPin } from "lucide-react";
 import { useSession } from "@/lib/auth-client";
 import ScrollTopButton from "./ScrollTopButton";
 import CopyrightYear from "./CopyrightYear";
 
 export default function Footer() {
   const { data: session } = useSession();
+  const [iconMissing, setIconMissing] = useState(false);
   const role = (session?.user as { role?: string } | undefined)?.role;
 
   const workspaceHref = !session?.user
@@ -31,10 +33,29 @@ export default function Footer() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-12 gap-8">
         <div className="md:col-span-5 space-y-3">
           <Link href="/" className="inline-flex items-center gap-2.5">
-            <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-600 via-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-sm">
-              <Sparkles className="w-4 h-4" />
+            <span className="h-10 w-10 rounded-xl border border-[var(--border-subtle)] bg-white p-1 flex items-center justify-center shadow-sm dark:brightness-110">
+              {iconMissing ? (
+                <span className="grid grid-cols-3 gap-0.5 w-full h-full">
+                  <span className="bg-transparent" />
+                  <span className="bg-indigo-600 rounded-[1px]" />
+                  <span className="bg-cyan-600 rounded-[1px]" />
+                  <span className="bg-indigo-600 rounded-[1px]" />
+                  <span className="bg-indigo-600 rounded-[1px]" />
+                  <span className="bg-rose-600 rounded-[1px]" />
+                  <span className="bg-indigo-600 rounded-[1px]" />
+                  <span className="bg-indigo-600 rounded-[1px]" />
+                  <span className="bg-transparent" />
+                </span>
+              ) : (
+                <img
+                  src="/images/pixelmart-icon.png"
+                  alt="PixelMart icon"
+                  onError={() => setIconMissing(true)}
+                  className="h-full w-full object-contain"
+                />
+              )}
             </span>
-            <span className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+            <span className="text-xl font-bold tracking-tight text-[var(--text-primary)] leading-none">
               Pixel
               <span className="text-indigo-600 dark:text-indigo-400">Mart</span>
             </span>

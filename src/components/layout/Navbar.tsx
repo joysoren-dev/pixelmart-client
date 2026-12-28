@@ -33,6 +33,7 @@ export default function Navbar() {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [iconMissing, setIconMissing] = useState(false);
 
   const { scrollYProgress } = useScroll();
   const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 32 });
@@ -88,10 +89,29 @@ export default function Navbar() {
         }`}
       >
         <Link href="/" className="flex items-center gap-2.5 shrink-0">
-          <span className="h-9 w-9 rounded-xl bg-gradient-to-br from-indigo-600 via-indigo-500 to-cyan-500 flex items-center justify-center text-white shadow-sm">
-            <Sparkles className="w-4 h-4" />
+          <span className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl border border-[var(--border-subtle)] bg-white p-1 flex items-center justify-center shadow-sm dark:brightness-110">
+            {iconMissing ? (
+              <span className="grid grid-cols-3 gap-0.5 w-full h-full">
+                <span className="bg-transparent" />
+                <span className="bg-indigo-600 rounded-[1px]" />
+                <span className="bg-cyan-600 rounded-[1px]" />
+                <span className="bg-indigo-600 rounded-[1px]" />
+                <span className="bg-indigo-600 rounded-[1px]" />
+                <span className="bg-rose-600 rounded-[1px]" />
+                <span className="bg-indigo-600 rounded-[1px]" />
+                <span className="bg-indigo-600 rounded-[1px]" />
+                <span className="bg-transparent" />
+              </span>
+            ) : (
+              <img
+                src="/images/pixelmart-icon.png"
+                alt="PixelMart icon"
+                onError={() => setIconMissing(true)}
+                className="h-full w-full object-contain"
+              />
+            )}
           </span>
-          <span className="text-xl font-bold tracking-tight text-[var(--text-primary)]">
+          <span className="text-lg sm:text-xl font-bold tracking-tight text-[var(--text-primary)] leading-none">
             Pixel
             <span className="text-indigo-600 dark:text-indigo-400">Mart</span>
           </span>

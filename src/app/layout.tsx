@@ -16,6 +16,14 @@ export const metadata: Metadata = {
   title: "PixelMart – Digital Product Marketplace",
   description:
     "Multi-vendor digital product marketplace with Stripe checkout, Better Auth, and Gemini AI recommendations.",
+  icons: {
+    icon: [
+      { url: "/images/pixelmart-icon.png?v=2", type: "image/png" },
+      { url: "/icon.png?v=2", type: "image/png" },
+    ],
+    shortcut: [{ url: "/images/pixelmart-icon.png?v=2", type: "image/png" }],
+    apple: [{ url: "/apple-icon.png?v=2", type: "image/png" }],
+  },
   verification: {
     other: {
       "p:domain_verify": "960c6be459039ec4b32f86319d51d078",
