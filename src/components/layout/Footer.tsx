@@ -138,6 +138,14 @@ export default function Footer() {
             </li>
             <li>
               <Link
+                href="/affiliate-disclosure"
+                className="hover:text-indigo-600 transition"
+              >
+                Affiliate Disclosure
+              </Link>
+            </li>
+            <li>
+              <Link
                 href={workspaceHref}
                 className="hover:text-indigo-600 transition"
               >
