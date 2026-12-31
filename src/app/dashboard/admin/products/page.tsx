@@ -8,6 +8,8 @@ import { TableSkeleton } from "@/components/shared/Skeletons";
 import EmptyState from "@/components/shared/EmptyState";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 
+const FALLBACK_AFFILIATE_IMAGE = "/images/affiliate-placeholder.svg";
+
 interface AdminProduct extends ProductItem {
   title?: string;
   status?: "pending" | "approved" | "rejected" | "archived";
@@ -47,6 +49,23 @@ function getDisplayPrice(p: AdminProduct): number {
 
 function isAffiliateProduct(p: AdminProduct): boolean {
   return p.productType === "affiliate" || Boolean(p.affiliateUrl?.trim());
+}
+
+async function resolveOgImage(targetUrl: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `/api/og-image?url=${encodeURIComponent(targetUrl)}`,
+      { cache: "no-store" },
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { image?: string | null };
+    if (data?.image && /^https?:\/\//i.test(data.image)) {
+      return data.image.trim();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 export default function AdminProductsPage() {
@@ -130,17 +149,31 @@ export default function AdminProductsPage() {
     );
 
     try {
-      await apiFetch(`/api/products/${productId}`, {
+      const res = await apiFetch<{
+        data?: AdminProduct;
+        product?: AdminProduct;
+        affiliateUrl?: string;
+      }>(`/api/products/${productId}`, {
         method: "PATCH",
         body: JSON.stringify({ affiliateUrl: trimmed }),
       });
+      const updatedItem = res?.data || res?.product;
+      const savedUrl =
+        typeof updatedItem?.affiliateUrl === "string"
+          ? updatedItem.affiliateUrl
+          : typeof res?.affiliateUrl === "string"
+            ? res.affiliateUrl
+            : trimmed;
+
       setProducts((prev) =>
         prev.map((p) =>
-          p._id === productId ? { ...p, affiliateUrl: trimmed } : p,
+          p._id === productId
+            ? { ...(updatedItem || p), affiliateUrl: savedUrl }
+            : p,
         ),
       );
       toast.success(
-        trimmed ? "Affiliate URL updated." : "Affiliate URL removed.",
+        savedUrl ? "Affiliate URL updated." : "Affiliate URL removed.",
         { id: `prod-aff-${productId}` },
       );
       setAffiliateTarget(null);
@@ -164,9 +197,6 @@ export default function AdminProductsPage() {
     const thumbnail = newAffiliate.thumbnail.trim();
     const description = newAffiliate.description.trim();
     const price = Number(newAffiliate.price) || 0;
-    const resolvedThumbnail =
-      thumbnail ||
-      "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80";
 
     if (!title || !affiliateUrl) {
       toast.error("Title and Affiliate URL are required.");
@@ -178,9 +208,20 @@ export default function AdminProductsPage() {
     }
 
     setBusy(true);
-    toast.loading("Adding affiliate product...", { id: "prod-aff-add" });
+    toast.loading(
+      thumbnail
+        ? "Adding affiliate product..."
+        : "Fetching product image & adding deal...",
+      { id: "prod-aff-add" },
+    );
 
     try {
+      let resolvedThumbnail = thumbnail;
+      if (!resolvedThumbnail) {
+        const fetched = await resolveOgImage(affiliateUrl);
+        resolvedThumbnail = fetched || FALLBACK_AFFILIATE_IMAGE;
+      }
+
       await apiFetch("/api/products", {
         method: "POST",
         body: JSON.stringify({
@@ -208,7 +249,12 @@ export default function AdminProductsPage() {
       setAddModalOpen(false);
       setNewAffiliate(EMPTY_AFFILIATE_FORM);
       setFilter("affiliate");
-      toast.success("Affiliate product added.", { id: "prod-aff-add" });
+      toast.success(
+        resolvedThumbnail === FALLBACK_AFFILIATE_IMAGE
+          ? "Affiliate product added (using placeholder image)."
+          : "Affiliate product added with auto-fetched image.",
+        { id: "prod-aff-add" },
+      );
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to add affiliate product.",
@@ -516,7 +562,7 @@ export default function AdminProductsPage() {
 
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Thumbnail URL
+                  Thumbnail URL (auto-fetched from URL if empty)
                 </label>
                 <input
                   type="url"
@@ -527,7 +573,7 @@ export default function AdminProductsPage() {
                       thumbnail: e.target.value,
                     }))
                   }
-                  placeholder="https://images.unsplash.com/..."
+                  placeholder="Leave empty to auto-fetch og:image"
                   className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
                 />
               </div>
