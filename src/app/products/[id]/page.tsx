@@ -20,8 +20,13 @@ import { useSession } from "@/lib/auth-client";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import EmptyState from "@/components/shared/EmptyState";
 import MarkdownContent from "@/components/shared/MarkdownContent";
+import { JsonLd, buildProductJsonLd } from "@/components/seo/JsonLd";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://pixelmart-client-gamma.vercel.app"
+).replace(/\/+$/, "");
 const FALLBACK_IMAGE = "/images/affiliate-placeholder.svg";
 
 function toSafeNumber(value: unknown, fallback = 0): number {
@@ -306,6 +311,18 @@ export default function ProductDetailsPage() {
   const productIdForApi = String(product._id || id || "").trim();
   const loginRedirectHref = `/login?redirect=${encodeURIComponent(`/products/${productIdForApi}`)}`;
 
+  const productSchema = buildProductJsonLd({
+    name: displayTitle,
+    description: descriptionText.slice(0, 300),
+    url: `${SITE_URL}/products/${productIdForApi}`,
+    images: imgSrc.startsWith("http") ? [imgSrc] : [`${SITE_URL}${imgSrc}`],
+    sku: productIdForApi,
+    brand: sellerName,
+    price: pricing.finalPrice,
+    priceCurrency: "USD",
+    availability: "InStock",
+  });
+
   async function handleToggleWishlist() {
     if (!productIdForApi || wishlistBusy) return;
 
@@ -410,6 +427,8 @@ export default function ProductDetailsPage() {
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-10 space-y-10">
+      <JsonLd data={productSchema} />
+
       <Link
         href="/explore"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-indigo-600 transition"

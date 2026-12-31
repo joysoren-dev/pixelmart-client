@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
 
 const SITE_URL = (
-  process.env.NEXT_PUBLIC_SITE_URL || "https://pixelmart.vercel.app"
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://pixelmart-client-gamma.vercel.app"
 ).replace(/\/+$/, "");
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 

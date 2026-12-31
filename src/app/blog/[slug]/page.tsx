@@ -3,8 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import MarkdownContent from "@/components/shared/MarkdownContent";
+import { JsonLd, buildArticleJsonLd } from "@/components/seo/JsonLd";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  "https://pixelmart-client-gamma.vercel.app"
+).replace(/\/+$/, "");
 const FALLBACK_COVER = "/images/affiliate-placeholder.svg";
 
 interface BlogDetail {
@@ -13,13 +18,29 @@ interface BlogDetail {
   slug: string;
   excerpt?: string;
   coverImage?: string;
-  body: string;
+  content?: string;
+  body?: string;
+  category?: string;
+  tags?: string[];
+  seoTitle?: string;
+  seoDescription?: string;
   metaTitle?: string;
   metaDescription?: string;
   ctaLabel?: string;
   ctaUrl?: string;
-  relatedProductId?: string | { _id?: string; title?: string; name?: string };
+  relatedProductId?:
+    | string
+    | { _id?: string; title?: string; name?: string }
+    | null;
+  relatedProduct?: {
+    _id?: string;
+    title?: string;
+    name?: string;
+    thumbnail?: string;
+    imageUrl?: string;
+  } | null;
   createdAt?: string;
+  updatedAt?: string;
 }
 
 async function fetchBlogBySlug(slug: string): Promise<BlogDetail | null> {
@@ -56,13 +77,29 @@ export async function generateMetadata({
   const post = await fetchBlogBySlug(slug);
   if (!post) return { title: "Article Not Found | PixelMart" };
 
+  const seoTitle =
+    post.seoTitle || post.metaTitle || `${post.title} | PixelMart`;
+  const seoDescription =
+    post.seoDescription || post.metaDescription || post.excerpt || "";
+  const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
+  const coverUrl =
+    post.coverImage ||
+    post.relatedProduct?.thumbnail ||
+    post.relatedProduct?.imageUrl ||
+    `${SITE_URL}${FALLBACK_COVER}`;
+
   return {
-    title: post.metaTitle || `${post.title} | PixelMart`,
-    description: post.metaDescription || post.excerpt || "",
+    title: seoTitle,
+    description: seoDescription,
+    alternates: {
+      canonical: canonicalUrl,
+    },
     openGraph: {
-      title: post.metaTitle || post.title,
-      description: post.metaDescription || post.excerpt || "",
-      images: post.coverImage ? [{ url: post.coverImage }] : [],
+      title: seoTitle,
+      description: seoDescription,
+      url: canonicalUrl,
+      type: "article",
+      images: [{ url: coverUrl }],
     },
   };
 }
@@ -77,12 +114,37 @@ export default async function BlogArticlePage({
   if (!post) notFound();
 
   const relatedId =
-    typeof post.relatedProductId === "object" && post.relatedProductId !== null
+    post.relatedProduct?._id ||
+    (typeof post.relatedProductId === "object" && post.relatedProductId !== null
       ? post.relatedProductId._id
-      : post.relatedProductId;
+      : post.relatedProductId);
+
+  const effectiveCover =
+    post.coverImage ||
+    post.relatedProduct?.thumbnail ||
+    post.relatedProduct?.imageUrl ||
+    FALLBACK_COVER;
+
+  const bodyMarkdown = post.content || post.body || "";
+  const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
+  const articleSchema = buildArticleJsonLd({
+    headline: post.seoTitle || post.metaTitle || post.title,
+    description:
+      post.seoDescription || post.metaDescription || post.excerpt || "",
+    url: canonicalUrl,
+    images: effectiveCover.startsWith("http")
+      ? [effectiveCover]
+      : [`${SITE_URL}${effectiveCover}`],
+    datePublished: post.createdAt,
+    dateModified: post.updatedAt || post.createdAt,
+    authorName: "PixelMart Editorial",
+    publisherName: "PixelMart",
+  });
 
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-8">
+      <JsonLd data={articleSchema} />
+
       <Link
         href="/blog"
         className="inline-flex items-center gap-1.5 text-sm font-medium text-[var(--text-muted)] hover:text-indigo-600 transition"
@@ -92,6 +154,23 @@ export default async function BlogArticlePage({
       </Link>
 
       <header className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {post.category && (
+            <span className="px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 font-medium">
+              {post.category}
+            </span>
+          )}
+          {Array.isArray(post.tags) &&
+            post.tags.slice(0, 5).map((tag) => (
+              <span
+                key={tag}
+                className="px-2 py-0.5 rounded-md bg-[var(--bg-tint)] text-[var(--text-muted)]"
+              >
+                #{tag}
+              </span>
+            ))}
+        </div>
+
         <h1 className="text-3xl sm:text-4xl font-bold leading-tight">
           {post.title}
         </h1>
@@ -102,7 +181,7 @@ export default async function BlogArticlePage({
         )}
         <div className="rounded-2xl overflow-hidden border border-[var(--border-subtle)]">
           <img
-            src={post.coverImage || FALLBACK_COVER}
+            src={effectiveCover}
             alt={post.title}
             className="w-full aspect-[16/9] object-cover"
           />
@@ -110,13 +189,17 @@ export default async function BlogArticlePage({
       </header>
 
       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 sm:p-8">
-        <MarkdownContent content={post.body || ""} />
+        <MarkdownContent content={bodyMarkdown} />
       </div>
 
       {(post.ctaUrl || relatedId) && (
         <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-6 flex flex-wrap items-center justify-between gap-4">
           <div className="space-y-1">
-            <h2 className="text-lg font-bold">Ready to try this deal?</h2>
+            <h2 className="text-lg font-bold">
+              {post.relatedProduct?.title || post.relatedProduct?.name
+                ? `Explore ${post.relatedProduct.title || post.relatedProduct.name}`
+                : "Ready to try this deal?"}
+            </h2>
             <p className="text-sm text-[var(--text-muted)]">
               Check the full listing or claim the partner offer directly.
             </p>
