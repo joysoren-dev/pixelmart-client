@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import SearchBar from "@/components/shared/SearchBar";
 import ProductCard from "@/components/shared/ProductCard";
@@ -50,6 +50,7 @@ function extractProducts(payload: unknown): {
         : obj;
 
     const rawList =
+      (Array.isArray(obj.data) && obj.data) ||
       (Array.isArray(nested.products) && nested.products) ||
       (Array.isArray(nested.items) && nested.items) ||
       (Array.isArray(obj.products) && obj.products) ||
@@ -72,13 +73,10 @@ function ExploreContent() {
   const router = useRouter();
 
   const urlSearch = searchParams.get("search") || "";
-  const urlCategory = searchParams.get("category") || "All";
-  const urlType = searchParams.get("type") || "all";
-  const urlSort = searchParams.get("sort") || "newest";
+  const category = searchParams.get("category") || "All";
+  const productType = searchParams.get("type") || "all";
+  const sort = searchParams.get("sort") || "newest";
 
-  const [category, setCategory] = useState(urlCategory);
-  const [productType, setProductType] = useState(urlType);
-  const [sort, setSort] = useState(urlSort);
   const [page, setPage] = useState(1);
   const pageSize = 6;
 
@@ -88,18 +86,9 @@ function ExploreContent() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    setCategory(urlCategory);
-    setProductType(urlType);
-    setSort(urlSort);
-    setPage(1);
-  }, [urlCategory, urlType, urlSort, urlSearch]);
-
-  useEffect(() => {
     let active = true;
 
     async function load() {
-      setLoading(true);
-      setErrorMsg(null);
       try {
         const params = new URLSearchParams();
         params.set("status", "approved");
@@ -117,6 +106,7 @@ function ExploreContent() {
         const { items, totalPagesFromApi } = extractProducts(data);
         setProducts(items);
         setApiTotalPages(totalPagesFromApi);
+        setErrorMsg(null);
       } catch {
         if (!active) return;
         setProducts([]);
@@ -150,80 +140,73 @@ function ExploreContent() {
     if (nextSort === "newest") params.delete("sort");
     else params.set("sort", nextSort);
 
+    setPage(1);
     const query = params.toString();
     router.replace(query ? `/explore?${query}` : "/explore");
   }
 
-  const filteredProducts = useMemo(() => {
-    let list = [...products];
+  let filteredProducts = [...products];
 
-    if (productType !== "all") {
-      list = list.filter((item) => {
-        const rawType = (item as unknown as Record<string, unknown>)
-          .productType;
-        const normalized = rawType === "affiliate" ? "affiliate" : "native";
-        return normalized === productType;
-      });
-    }
-
-    if (category !== "All") {
-      const target = category.toLowerCase();
-      list = list.filter((item) => {
-        const anyItem = item as unknown as Record<string, unknown>;
-        const cat = String(
-          anyItem.categoryName || anyItem.category || "",
-        ).toLowerCase();
-        return cat === target || cat.includes(target);
-      });
-    }
-
-    if (sort === "price-asc") {
-      list.sort(
-        (a, b) =>
-          Number(a.discountPrice ?? a.price ?? 0) -
-          Number(b.discountPrice ?? b.price ?? 0),
-      );
-    } else if (sort === "price-desc") {
-      list.sort(
-        (a, b) =>
-          Number(b.discountPrice ?? b.price ?? 0) -
-          Number(a.discountPrice ?? a.price ?? 0),
-      );
-    } else if (sort === "popular") {
-      list.sort((a, b) => {
-        const aSales = Number(
-          (a as unknown as Record<string, unknown>).totalSales ?? 0,
-        );
-        const bSales = Number(
-          (b as unknown as Record<string, unknown>).totalSales ?? 0,
-        );
-        return bSales - aSales;
-      });
-    }
-
-    // Keep native (original) products always before affiliate deals
-    list.sort((a, b) => {
-      const aType = (a as unknown as Record<string, unknown>).productType;
-      const bType = (b as unknown as Record<string, unknown>).productType;
-      const aRank = aType === "affiliate" ? 1 : 0;
-      const bRank = bType === "affiliate" ? 1 : 0;
-      return aRank - bRank;
+  if (productType !== "all") {
+    filteredProducts = filteredProducts.filter((item) => {
+      const rawType = (item as unknown as Record<string, unknown>).productType;
+      const normalized = rawType === "affiliate" ? "affiliate" : "native";
+      return normalized === productType;
     });
+  }
 
-    return list;
-  }, [products, productType, category, sort]);
+  if (category !== "All") {
+    const target = category.toLowerCase();
+    filteredProducts = filteredProducts.filter((item) => {
+      const anyItem = item as unknown as Record<string, unknown>;
+      const cat = String(
+        anyItem.categoryName || anyItem.category || "",
+      ).toLowerCase();
+      return cat === target || cat.includes(target);
+    });
+  }
 
-  const totalPages = useMemo(() => {
-    if (filteredProducts.length <= pageSize && apiTotalPages === 1) {
-      return 1;
-    }
-    return Math.max(1, Math.ceil(filteredProducts.length / pageSize));
-  }, [filteredProducts.length, pageSize, apiTotalPages]);
+  if (sort === "price-asc") {
+    filteredProducts.sort(
+      (a, b) =>
+        Number(a.discountPrice ?? a.price ?? 0) -
+        Number(b.discountPrice ?? b.price ?? 0),
+    );
+  } else if (sort === "price-desc") {
+    filteredProducts.sort(
+      (a, b) =>
+        Number(b.discountPrice ?? b.price ?? 0) -
+        Number(a.discountPrice ?? a.price ?? 0),
+    );
+  } else if (sort === "popular") {
+    filteredProducts.sort((a, b) => {
+      const aSales = Number(
+        (a as unknown as Record<string, unknown>).totalSales ?? 0,
+      );
+      const bSales = Number(
+        (b as unknown as Record<string, unknown>).totalSales ?? 0,
+      );
+      return bSales - aSales;
+    });
+  }
 
-  const pagedProducts = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return filteredProducts.slice(start, start + pageSize);
-  }, [filteredProducts, page, pageSize]);
+  // Keep native (original) products always before affiliate deals
+  filteredProducts.sort((a, b) => {
+    const aType = (a as unknown as Record<string, unknown>).productType;
+    const bType = (b as unknown as Record<string, unknown>).productType;
+    const aRank = aType === "affiliate" ? 1 : 0;
+    const bRank = bType === "affiliate" ? 1 : 0;
+    return aRank - bRank;
+  });
+
+  const totalPages =
+    filteredProducts.length <= pageSize && apiTotalPages === 1
+      ? 1
+      : Math.max(1, Math.ceil(filteredProducts.length / pageSize));
+
+  const safePage = Math.min(page, totalPages);
+  const start = (safePage - 1) * pageSize;
+  const pagedProducts = filteredProducts.slice(start, start + pageSize);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -234,7 +217,7 @@ function ExploreContent() {
               Marketplace Catalog
             </p>
             <h1 className="text-2xl sm:text-3xl font-bold">
-              Explore Digital Assets & Deals
+              Explore Digital Assets &amp; Deals
             </h1>
           </div>
           <span className="text-xs text-[var(--text-muted)]">
@@ -247,11 +230,7 @@ function ExploreContent() {
             <button
               key={t.value}
               type="button"
-              onClick={() => {
-                setProductType(t.value);
-                setPage(1);
-                syncUrl({ type: t.value });
-              }}
+              onClick={() => syncUrl({ type: t.value })}
               className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-medium cursor-pointer transition ${
                 productType === t.value
                   ? "bg-emerald-600 text-white"
@@ -268,12 +247,7 @@ function ExploreContent() {
 
           <select
             value={sort}
-            onChange={(e) => {
-              const nextSort = e.target.value;
-              setSort(nextSort);
-              setPage(1);
-              syncUrl({ sort: nextSort });
-            }}
+            onChange={(e) => syncUrl({ sort: e.target.value })}
             aria-label="Sort products"
             className="h-11 px-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm focus:outline-none focus:border-indigo-500"
           >
@@ -290,11 +264,7 @@ function ExploreContent() {
             <button
               key={cat}
               type="button"
-              onClick={() => {
-                setCategory(cat);
-                setPage(1);
-                syncUrl({ category: cat });
-              }}
+              onClick={() => syncUrl({ category: cat })}
               className={`px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-medium cursor-pointer transition ${
                 category === cat
                   ? "bg-indigo-600 text-white shadow-xs"
@@ -324,7 +294,7 @@ function ExploreContent() {
             ))}
           </div>
           <Pagination
-            page={page}
+            page={safePage}
             totalPages={totalPages}
             onPageChange={setPage}
           />

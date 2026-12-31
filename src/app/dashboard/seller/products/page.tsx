@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Archive,
@@ -85,27 +85,26 @@ export default function SellerProductsPage() {
   const [deleting, setDeleting] = useState(false);
   const [archivingId, setArchivingId] = useState<string | null>(null);
 
-  const loadProducts = useCallback(async (activeRef?: { current: boolean }) => {
-    try {
-      const res = await apiFetch<ProductsResponse>(
-        "/api/products/seller/my-products",
-      );
-      if (activeRef && !activeRef.current) return;
-      setProducts(extractProducts(res));
-    } catch {
-      if (!activeRef || activeRef.current) setProducts([]);
-    } finally {
-      if (!activeRef || activeRef.current) setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    const activeRef = { current: true };
-    loadProducts(activeRef);
+    let active = true;
+    async function load() {
+      try {
+        const res = await apiFetch<ProductsResponse>(
+          "/api/products/seller/my-products",
+        );
+        if (!active) return;
+        setProducts(extractProducts(res));
+      } catch {
+        if (active) setProducts([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
     return () => {
-      activeRef.current = false;
+      active = false;
     };
-  }, [loadProducts]);
+  }, []);
 
   async function handleArchive(productId: string, currentStatus: string) {
     if (archivingId) return;

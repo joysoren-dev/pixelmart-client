@@ -40,6 +40,39 @@ function unwrapArray<T>(raw: unknown, keys: string[]): T[] {
   return [];
 }
 
+function buildPurchasedItems(
+  orders: Record<string, unknown>[],
+): PurchasedItemOption[] {
+  const map = new Map<string, string>();
+  for (const order of orders) {
+    const status = String(
+      order.orderStatus || order.paymentStatus || order.status || "",
+    ).toLowerCase();
+    if (status && !["completed", "paid", "delivered"].includes(status)) {
+      continue;
+    }
+    const items = Array.isArray(order.items) ? order.items : [];
+    for (const it of items) {
+      if (!it || typeof it !== "object") continue;
+      const itemObj = it as Record<string, unknown>;
+      const pid = String(
+        itemObj.productId || itemObj._id || itemObj.id || "",
+      ).trim();
+      if (!pid) continue;
+      const title =
+        String(
+          itemObj.title || itemObj.productName || itemObj.name || "",
+        ).trim() || "Digital Asset";
+      if (!map.has(pid)) map.set(pid, title);
+    }
+  }
+
+  return Array.from(map.entries()).map(([productId, productName]) => ({
+    productId,
+    productName,
+  }));
+}
+
 export default function BuyerReviewsPage() {
   const [reviews, setReviews] = useState<BuyerReview[]>([]);
   const [purchasedItems, setPurchasedItems] = useState<PurchasedItemOption[]>(
@@ -57,14 +90,12 @@ export default function BuyerReviewsPage() {
   const [comment, setComment] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const loadData = useCallback(async (activeRef?: { current: boolean }) => {
+  const refreshData = useCallback(async () => {
     try {
       const [revRes, ordersRes] = await Promise.allSettled([
         apiFetch<unknown>("/api/reviews/buyer/my-reviews"),
         apiFetch<unknown>("/api/orders/buyer/my-purchases"),
       ]);
-
-      if (activeRef && !activeRef.current) return;
 
       const revList =
         revRes.status === "fulfilled"
@@ -80,55 +111,55 @@ export default function BuyerReviewsPage() {
               "data",
             ])
           : [];
-
-      const map = new Map<string, string>();
-      for (const order of orders) {
-        const status = String(
-          order.orderStatus || order.paymentStatus || order.status || "",
-        ).toLowerCase();
-        if (status && !["completed", "paid", "delivered"].includes(status)) {
-          continue;
-        }
-        const items = Array.isArray(order.items) ? order.items : [];
-        for (const it of items) {
-          if (!it || typeof it !== "object") continue;
-          const itemObj = it as Record<string, unknown>;
-          const pid = String(
-            itemObj.productId || itemObj._id || itemObj.id || "",
-          ).trim();
-          if (!pid) continue;
-          const title =
-            String(
-              itemObj.title || itemObj.productName || itemObj.name || "",
-            ).trim() || "Digital Asset";
-          if (!map.has(pid)) map.set(pid, title);
-        }
-      }
-
-      setPurchasedItems(
-        Array.from(map.entries()).map(([productId, productName]) => ({
-          productId,
-          productName,
-        })),
-      );
+      setPurchasedItems(buildPurchasedItems(orders));
     } catch {
-      if (!activeRef || activeRef.current) {
-        setReviews([]);
-      }
+      setReviews([]);
     } finally {
-      if (!activeRef || activeRef.current) {
-        setLoading(false);
-      }
+      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    const activeRef = { current: true };
-    loadData(activeRef);
+    let active = true;
+    async function load() {
+      try {
+        const [revRes, ordersRes] = await Promise.allSettled([
+          apiFetch<unknown>("/api/reviews/buyer/my-reviews"),
+          apiFetch<unknown>("/api/orders/buyer/my-purchases"),
+        ]);
+
+        if (!active) return;
+
+        const revList =
+          revRes.status === "fulfilled"
+            ? unwrapArray<BuyerReview>(revRes.value, [
+                "reviews",
+                "items",
+                "data",
+              ])
+            : [];
+        setReviews(revList);
+
+        const orders =
+          ordersRes.status === "fulfilled"
+            ? unwrapArray<Record<string, unknown>>(ordersRes.value, [
+                "orders",
+                "items",
+                "data",
+              ])
+            : [];
+        setPurchasedItems(buildPurchasedItems(orders));
+      } catch {
+        if (active) setReviews([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
     return () => {
-      activeRef.current = false;
+      active = false;
     };
-  }, [loadData]);
+  }, []);
 
   function openCreateModal() {
     const reviewedIds = new Set(
@@ -196,7 +227,7 @@ export default function BuyerReviewsPage() {
 
       setEditorOpen(false);
       setEditingReview(null);
-      await loadData();
+      await refreshData();
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Could not save review.",
