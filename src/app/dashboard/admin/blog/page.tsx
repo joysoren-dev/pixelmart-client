@@ -4,11 +4,13 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
+  type ChangeEvent,
   type FormEvent,
 } from "react";
 import Link from "next/link";
-import { Plus, Pencil, Trash2, ExternalLink } from "lucide-react";
+import { Plus, Pencil, Trash2, ExternalLink, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
@@ -78,8 +80,16 @@ function toSlug(value: string) {
 function extractBlogList(res: unknown): AdminBlog[] {
   if (Array.isArray(res)) return res as AdminBlog[];
   if (res && typeof res === "object") {
-    const obj = res as { data?: AdminBlog[]; blogs?: AdminBlog[] };
-    return obj.data || obj.blogs || [];
+    const obj = res as {
+      data?: AdminBlog[] | { blogs?: AdminBlog[]; data?: AdminBlog[] };
+      blogs?: AdminBlog[];
+    };
+    if (Array.isArray(obj.data)) return obj.data;
+    if (Array.isArray(obj.blogs)) return obj.blogs;
+    if (obj.data && typeof obj.data === "object") {
+      if (Array.isArray(obj.data.blogs)) return obj.data.blogs;
+      if (Array.isArray(obj.data.data)) return obj.data.data;
+    }
   }
   return [];
 }
@@ -87,8 +97,17 @@ function extractBlogList(res: unknown): AdminBlog[] {
 function extractProductList(res: unknown): ProductOption[] {
   if (Array.isArray(res)) return res as ProductOption[];
   if (res && typeof res === "object") {
-    const obj = res as { data?: ProductOption[]; products?: ProductOption[] };
-    return obj.data || obj.products || [];
+    const obj = res as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as ProductOption[];
+    if (Array.isArray(obj.products)) return obj.products as ProductOption[];
+    if (Array.isArray(obj.items)) return obj.items as ProductOption[];
+    if (obj.data && typeof obj.data === "object") {
+      const inner = obj.data as Record<string, unknown>;
+      if (Array.isArray(inner.products))
+        return inner.products as ProductOption[];
+      if (Array.isArray(inner.items)) return inner.items as ProductOption[];
+      if (Array.isArray(inner.data)) return inner.data as ProductOption[];
+    }
   }
   return [];
 }
@@ -99,15 +118,48 @@ function resolveProductId(rel: AdminBlog["relatedProductId"]): string {
   return rel._id || "";
 }
 
+async function uploadImageFile(file: File): Promise<string> {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+
+  if (cloudName && uploadPreset) {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("upload_preset", uploadPreset);
+    const res = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      {
+        method: "POST",
+        body: fd,
+      },
+    );
+    if (!res.ok) throw new Error("Cloudinary upload failed.");
+    const data = (await res.json()) as { secure_url?: string };
+    if (data.secure_url) return data.secure_url;
+  }
+
+  return await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read image file."));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function AdminBlogPage() {
   const [posts, setPosts] = useState<AdminBlog[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
+  const [statusFilter, setStatusFilter] = useState<
+    "all" | "draft" | "published"
+  >("all");
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminBlog | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdminBlog | null>(null);
   const [busy, setBusy] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const productMap = useMemo(() => {
     const map = new Map<string, ProductOption>();
@@ -116,6 +168,11 @@ export default function AdminBlogPage() {
     }
     return map;
   }, [products]);
+
+  const filteredPosts = useMemo(() => {
+    if (statusFilter === "all") return posts;
+    return posts.filter((p) => p.status === statusFilter);
+  }, [posts, statusFilter]);
 
   const selectedProduct = form.relatedProductId
     ? productMap.get(form.relatedProductId) || null
@@ -129,12 +186,11 @@ export default function AdminBlogPage() {
 
   const refreshPosts = useCallback(async () => {
     try {
-      const res = await apiFetch<
-        { data?: AdminBlog[]; blogs?: AdminBlog[] } | AdminBlog[]
-      >("/api/blogs");
+      const res = await apiFetch<unknown>("/api/blogs/admin/list");
       setPosts(extractBlogList(res));
     } catch {
-      setPosts([]);
+      const fallback = await apiFetch<unknown>("/api/blogs").catch(() => []);
+      setPosts(extractBlogList(fallback));
     } finally {
       setLoading(false);
     }
@@ -146,13 +202,12 @@ export default function AdminBlogPage() {
     async function load() {
       try {
         const [blogsRes, productsRes] = await Promise.all([
-          apiFetch<{ data?: AdminBlog[]; blogs?: AdminBlog[] } | AdminBlog[]>(
-            "/api/blogs",
+          apiFetch<unknown>("/api/blogs/admin/list").catch(() =>
+            apiFetch<unknown>("/api/blogs"),
           ),
-          apiFetch<
-            | { data?: ProductOption[]; products?: ProductOption[] }
-            | ProductOption[]
-          >("/api/products").catch(() => []),
+          apiFetch<unknown>("/api/products?limit=200").catch(() =>
+            apiFetch<unknown>("/api/products").catch(() => []),
+          ),
         ]);
         if (!active) return;
         setPosts(extractBlogList(blogsRes));
@@ -197,9 +252,34 @@ export default function AdminBlogPage() {
     setModalOpen(true);
   }
 
+  async function handleCoverFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      toast.error("Please select a valid image file.");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      toast.error("Image must be under 3 MB.");
+      return;
+    }
+
+    setUploadingCover(true);
+    try {
+      const url = await uploadImageFile(file);
+      setForm((prev) => ({ ...prev, coverImage: url }));
+      toast.success("Cover image uploaded.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploadingCover(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
-    if (busy) return;
+    if (busy || uploadingCover) return;
     if (!form.title.trim() || !form.body.trim()) {
       toast.error("Title and body are required.");
       return;
@@ -275,7 +355,7 @@ export default function AdminBlogPage() {
     }
   }
 
-  if (loading) return <TableSkeleton rows={4} cols={4} />;
+  if (loading) return <TableSkeleton rows={4} cols={5} />;
 
   return (
     <div className="space-y-6">
@@ -283,8 +363,8 @@ export default function AdminBlogPage() {
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold">Blog &amp; Reviews</h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Create and manage SEO review articles with Markdown and affiliate
-            CTAs.
+            Create and manage SEO review articles with drafts, uploads, and
+            affiliate CTAs.
           </p>
         </div>
         <button
@@ -297,10 +377,31 @@ export default function AdminBlogPage() {
         </button>
       </div>
 
-      {posts.length === 0 ? (
+      <div className="flex items-center gap-2">
+        {(["all", "draft", "published"] as const).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            onClick={() => setStatusFilter(tab)}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-medium capitalize cursor-pointer transition ${
+              statusFilter === tab
+                ? "bg-indigo-600 text-white"
+                : "border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:bg-[var(--bg-tint)]"
+            }`}
+          >
+            {tab} (
+            {tab === "all"
+              ? posts.length
+              : posts.filter((p) => p.status === tab).length}
+            )
+          </button>
+        ))}
+      </div>
+
+      {filteredPosts.length === 0 ? (
         <EmptyState
-          title="No blog posts yet"
-          description="Write your first review article to drive organic SEO traffic."
+          title="No blog posts found"
+          description="Write your first review article or switch the status filter."
         />
       ) : (
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
@@ -316,7 +417,7 @@ export default function AdminBlogPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {posts.map((post) => (
+                {filteredPosts.map((post) => (
                   <tr key={post._id}>
                     <td className="px-5 py-4 font-semibold">{post.title}</td>
                     <td className="px-5 py-4 text-[var(--text-muted)]">
@@ -338,14 +439,16 @@ export default function AdminBlogPage() {
                     </td>
                     <td className="px-5 py-4 text-right">
                       <div className="inline-flex gap-1.5">
-                        <Link
-                          href={`/blog/${post.slug}`}
-                          target="_blank"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5" />
-                          View
-                        </Link>
+                        {post.status === "published" && (
+                          <Link
+                            href={`/blog/${post.slug}`}
+                            target="_blank"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-xs"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                            View
+                          </Link>
+                        )}
                         <button
                           type="button"
                           onClick={() => openEdit(post)}
@@ -462,23 +565,52 @@ export default function AdminBlogPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Cover Image URL
+              <div className="space-y-2">
+                <label className="block text-xs font-medium">
+                  Cover Image (URL or Upload from PC/Mobile)
                 </label>
                 <input
-                  type="url"
+                  type="text"
                   value={form.coverImage}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, coverImage: e.target.value }))
                   }
-                  placeholder="Leave blank to use linked product thumbnail"
+                  placeholder="Paste URL or upload file below"
                   className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
                 />
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleCoverFileChange}
+                    className="hidden"
+                    id="blog-cover-upload"
+                  />
+                  <label
+                    htmlFor="blog-cover-upload"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-tint)] text-xs font-medium cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {uploadingCover ? "Uploading..." : "Upload from Device"}
+                  </label>
+                  {form.coverImage && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, coverImage: "" }))
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs text-rose-600 hover:bg-rose-500/10 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Related Product
+                  Related Product ({products.length} loaded)
                 </label>
                 <select
                   value={form.relatedProductId}
@@ -615,7 +747,7 @@ export default function AdminBlogPage() {
               </button>
               <button
                 type="submit"
-                disabled={busy}
+                disabled={busy || uploadingCover}
                 className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm disabled:opacity-60 cursor-pointer"
               >
                 Save Post

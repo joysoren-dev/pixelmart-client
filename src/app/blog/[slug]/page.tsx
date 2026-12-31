@@ -38,6 +38,8 @@ interface BlogDetail {
     name?: string;
     thumbnail?: string;
     imageUrl?: string;
+    price?: number;
+    discountPrice?: number;
   } | null;
   createdAt?: string;
   updatedAt?: string;
@@ -128,7 +130,7 @@ export default async function BlogArticlePage({
   const bodyMarkdown = post.content || post.body || "";
   const canonicalUrl = `${SITE_URL}/blog/${post.slug}`;
   const articleSchema = buildArticleJsonLd({
-    headline: post.seoTitle || post.metaTitle || post.title,
+    headline: post.title,
     description:
       post.seoDescription || post.metaDescription || post.excerpt || "",
     url: canonicalUrl,
@@ -140,6 +142,15 @@ export default async function BlogArticlePage({
     authorName: "PixelMart Editorial",
     publisherName: "PixelMart",
   });
+
+  const relatedTitle = post.relatedProduct?.title || post.relatedProduct?.name;
+  const relatedThumb =
+    post.relatedProduct?.thumbnail || post.relatedProduct?.imageUrl;
+  const relatedPrice =
+    typeof post.relatedProduct?.discountPrice === "number" &&
+    post.relatedProduct.discountPrice > 0
+      ? post.relatedProduct.discountPrice
+      : post.relatedProduct?.price;
 
   return (
     <article className="max-w-4xl mx-auto px-4 sm:px-6 py-12 space-y-8">
@@ -193,37 +204,62 @@ export default async function BlogArticlePage({
       </div>
 
       {(post.ctaUrl || relatedId) && (
-        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-lg font-bold">
-              {post.relatedProduct?.title || post.relatedProduct?.name
-                ? `Explore ${post.relatedProduct.title || post.relatedProduct.name}`
-                : "Ready to try this deal?"}
-            </h2>
-            <p className="text-sm text-[var(--text-muted)]">
-              Check the full listing or claim the partner offer directly.
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-3">
-            {relatedId && (
-              <Link
-                href={`/products/${relatedId}`}
-                className="inline-flex items-center justify-center px-5 h-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm font-medium hover:bg-[var(--bg-tint)] transition"
-              >
-                View on PixelMart
-              </Link>
-            )}
-            {post.ctaUrl && (
-              <a
-                href={post.ctaUrl}
-                target="_blank"
-                rel="noopener noreferrer sponsored"
-                className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white transition"
-              >
-                <ExternalLink className="w-4 h-4" />
-                {post.ctaLabel || "Get This Deal"}
-              </a>
-            )}
+        <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/5 p-6 space-y-4">
+          {post.relatedProduct && relatedTitle && (
+            <div className="flex items-center gap-4 pb-4 border-b border-indigo-500/15">
+              {relatedThumb && (
+                <img
+                  src={relatedThumb}
+                  alt={relatedTitle}
+                  className="w-20 h-14 rounded-xl object-cover border border-[var(--border-subtle)] shrink-0"
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-indigo-600 dark:text-indigo-300">
+                  Featured Product
+                </p>
+                <p className="text-base font-bold truncate">{relatedTitle}</p>
+                {typeof relatedPrice === "number" && relatedPrice > 0 && (
+                  <p className="text-sm font-semibold text-[var(--text-muted)]">
+                    ${relatedPrice.toFixed(2)}
+                  </p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <h2 className="text-lg font-bold">
+                {relatedTitle
+                  ? `Explore ${relatedTitle}`
+                  : "Ready to try this deal?"}
+              </h2>
+              <p className="text-sm text-[var(--text-muted)]">
+                Check the full listing or claim the partner offer directly.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              {relatedId && (
+                <Link
+                  href={`/products/${relatedId}`}
+                  className="inline-flex items-center justify-center px-5 h-11 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-sm font-medium hover:bg-[var(--bg-tint)] transition"
+                >
+                  View on PixelMart
+                </Link>
+              )}
+              {post.ctaUrl && (
+                <a
+                  href={post.ctaUrl}
+                  target="_blank"
+                  rel="noopener noreferrer sponsored"
+                  className="inline-flex items-center gap-2 px-5 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-medium text-white transition"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  {post.ctaLabel || "Get This Deal"}
+                </a>
+              )}
+            </div>
           </div>
         </div>
       )}
