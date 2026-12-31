@@ -49,6 +49,7 @@ function extractProductList(payload: unknown): ProductItem[] {
     const obj = payload as Record<string, unknown>;
     if (Array.isArray(obj.data)) return obj.data as ProductItem[];
     if (Array.isArray(obj.products)) return obj.products as ProductItem[];
+    if (Array.isArray(obj.items)) return obj.items as ProductItem[];
     if (obj.data && typeof obj.data === "object") {
       const inner = obj.data as Record<string, unknown>;
       if (Array.isArray(inner.products)) return inner.products as ProductItem[];
@@ -144,24 +145,29 @@ export default function ProductDetailsPage() {
 
         // Fetch related deals (same category first, then others)
         try {
-          const allRes = await apiFetch<unknown>(
-            "/api/products?status=approved&page=1&limit=24",
+          let allRes = await apiFetch<unknown>(
+            "/api/products?status=approved&page=1&limit=50",
           );
+          let allItems = extractProductList(allRes);
+          if (allItems.length <= 1) {
+            allRes = await apiFetch<unknown>("/api/products?page=1&limit=50");
+            allItems = extractProductList(allRes);
+          }
+
           if (!active) return;
-          const allItems = extractProductList(allRes).filter(
-            (p) => String(p._id) !== String(item._id || id),
-          );
+          const currentId = String(item._id || id);
+          const filtered = allItems.filter((p) => String(p._id) !== currentId);
           const currentCat = String(
             item.categoryName || item.category || "",
           ).toLowerCase();
 
-          const sameCat = allItems.filter(
+          const sameCat = filtered.filter(
             (p) =>
               currentCat &&
               String(p.categoryName || p.category || "").toLowerCase() ===
                 currentCat,
           );
-          const others = allItems.filter(
+          const others = filtered.filter(
             (p) =>
               !currentCat ||
               String(p.categoryName || p.category || "").toLowerCase() !==
@@ -670,6 +676,9 @@ export default function ProductDetailsPage() {
                       <img
                         src={relImg}
                         alt={relTitle}
+                        onError={(e) => {
+                          e.currentTarget.src = FALLBACK_IMAGE;
+                        }}
                         className="w-full aspect-[16/10] object-cover"
                       />
                     </Link>
