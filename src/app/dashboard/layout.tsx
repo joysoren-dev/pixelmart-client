@@ -16,6 +16,7 @@ import {
   ClipboardList,
   CreditCard,
   TicketPercent,
+  FileText,
   Menu,
   X,
 } from "lucide-react";
@@ -62,6 +63,7 @@ const adminNav = [
   { href: "/dashboard/admin/users", label: "Users", icon: Users },
   { href: "/dashboard/admin/sellers", label: "Sellers", icon: ShieldCheck },
   { href: "/dashboard/admin/products", label: "Products", icon: ShoppingBag },
+  { href: "/dashboard/admin/blog", label: "Blog & Reviews", icon: FileText },
   { href: "/dashboard/admin/orders", label: "Orders", icon: ClipboardList },
   { href: "/dashboard/admin/payments", label: "Payments", icon: CreditCard },
   { href: "/dashboard/admin/coupons", label: "Coupons", icon: TicketPercent },
@@ -150,7 +152,10 @@ export default function DashboardLayout({ children }: { children: ReactNode }) {
 
           {navItems.map((item) => {
             const Icon = item.icon;
-            const active = pathname === item.href;
+            const active =
+              pathname === item.href ||
+              (item.href !== "/dashboard/admin" &&
+                pathname.startsWith(`${item.href}/`));
             return (
               <Link
                 key={item.href}

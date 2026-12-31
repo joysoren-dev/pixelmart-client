@@ -20,6 +20,7 @@ import ThemeToggle from "@/components/shared/ThemeToggle";
 const links = [
   { href: "/", label: "Home" },
   { href: "/explore", label: "Explore" },
+  { href: "/blog", label: "Blog" },
   { href: "/become-a-seller", label: "Become a Seller" },
   { href: "/about", label: "About" },
   { href: "/contact", label: "Contact" },
@@ -119,7 +120,9 @@ export default function Navbar() {
 
         <nav className="hidden lg:flex items-center gap-1">
           {links.map((item) => {
-            const active = pathname === item.href;
+            const active =
+              pathname === item.href ||
+              (item.href === "/blog" && pathname.startsWith("/blog"));
             return (
               <Link
                 key={item.href}
@@ -245,20 +248,25 @@ export default function Navbar() {
             className="lg:hidden overflow-hidden border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]"
           >
             <div className="px-4 py-4 space-y-1.5">
-              {links.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setMobileOpen(false)}
-                  className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
-                    pathname === item.href
-                      ? "bg-[var(--bg-tint)] text-indigo-700 dark:text-indigo-300"
-                      : "text-[var(--text-muted)] hover:bg-[var(--bg-tint)]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              ))}
+              {links.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  (item.href === "/blog" && pathname.startsWith("/blog"));
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={`block px-3.5 py-2.5 rounded-xl text-sm font-medium ${
+                      active
+                        ? "bg-[var(--bg-tint)] text-indigo-700 dark:text-indigo-300"
+                        : "text-[var(--text-muted)] hover:bg-[var(--bg-tint)]"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
               <Link
                 href="/#ai-finder"
                 onClick={() => setMobileOpen(false)}

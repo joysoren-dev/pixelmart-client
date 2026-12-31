@@ -7,6 +7,7 @@ import { ExternalLink, Heart, ShoppingBag, Star } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { useApp } from "@/components/providers/AppProviders";
+import { stripMarkdown } from "@/lib/markdown";
 
 interface ProductCardProps {
   product: ProductItem & {
@@ -16,6 +17,7 @@ interface ProductCardProps {
     productType?: "native" | "affiliate" | string;
     affiliateUrl?: string;
     category?: string;
+    description?: string;
   };
   rank?: number;
   initialWishlisted?: boolean;
@@ -44,6 +46,13 @@ export default function ProductCard({
   const displayName = product.name || product.title || "Untitled Asset";
   const isAffiliate =
     product.productType === "affiliate" && Boolean(product.affiliateUrl);
+
+  const plainExcerpt = stripMarkdown(
+    product.shortDescription ||
+      product.description ||
+      product.fullDescription ||
+      "",
+  );
 
   const [imgSrc, setImgSrc] = useState(imageSrc);
 
@@ -149,7 +158,7 @@ export default function ProductCard({
             {displayName}
           </Link>
           <p className="text-xs text-[var(--text-muted)] line-clamp-2">
-            {product.shortDescription}
+            {plainExcerpt}
           </p>
         </div>
 
@@ -188,7 +197,7 @@ export default function ProductCard({
             <a
               href={product.affiliateUrl}
               target="_blank"
-              rel="noopener noreferrer"
+              rel="noopener noreferrer sponsored"
               className="inline-flex items-center justify-center gap-1.5 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs sm:text-sm font-medium text-white cursor-pointer transition"
             >
               Get Deal
