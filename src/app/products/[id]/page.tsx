@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
-import { findDemoProduct } from "@/lib/demo-products";
 import { useApp } from "@/components/providers/AppProviders";
 import { useSession } from "@/lib/auth-client";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
@@ -59,7 +58,6 @@ export default function ProductDetailsPage() {
   const { data: session } = useSession();
 
   const [product, setProduct] = useState<ProductItem | null>(null);
-  const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(true);
   const [imgSrc, setImgSrc] = useState<string>(FALLBACK_IMAGE);
   const [wishlisted, setWishlisted] = useState(false);
@@ -70,7 +68,7 @@ export default function ProductDetailsPage() {
   const [submittingReview, setSubmittingReview] = useState(false);
 
   const loadReviews = useCallback(async () => {
-    if (!id || isDemo) return;
+    if (!id) return;
     try {
       const res = await apiFetch<
         | { data?: ProductReviewItem[]; reviews?: ProductReviewItem[] }
@@ -87,7 +85,7 @@ export default function ProductDetailsPage() {
     } catch {
       setReviews([]);
     }
-  }, [id, isDemo]);
+  }, [id]);
 
   useEffect(() => {
     let active = true;
@@ -118,18 +116,9 @@ export default function ProductDetailsPage() {
 
         setProduct(item);
         setImgSrc(toSafeImageUrl(item.thumbnail || item.imageUrl));
-        setIsDemo(false);
       } catch {
         if (!active) return;
-        const demoItem = id ? findDemoProduct(id) : undefined;
-        if (demoItem) {
-          setProduct(demoItem);
-          setImgSrc(toSafeImageUrl(demoItem.thumbnail || demoItem.imageUrl));
-          setIsDemo(true);
-        } else {
-          setProduct(null);
-          setIsDemo(false);
-        }
+        setProduct(null);
       } finally {
         if (active) setLoading(false);
       }
@@ -237,7 +226,7 @@ export default function ProductDetailsPage() {
   async function handleToggleWishlist() {
     if (!productIdForApi || wishlistBusy) return;
 
-    if (!session?.user && !isDemo) {
+    if (!session?.user) {
       toast.info("Please log in to save items to your wishlist.", {
         id: `wishlist-auth-${productIdForApi}`,
       });
@@ -245,11 +234,9 @@ export default function ProductDetailsPage() {
       return;
     }
 
-    if (isDemo || !API_BASE) {
-      const next = !wishlisted;
-      setWishlisted(next);
-      toast.success(next ? "Saved in Wishlist" : "Removed from Wishlist", {
-        id: `wishlist-${productIdForApi}`,
+    if (!API_BASE) {
+      toast.error("Wishlist API is not configured.", {
+        id: `wishlist-err-${productIdForApi}`,
       });
       return;
     }
@@ -366,11 +353,6 @@ export default function ProductDetailsPage() {
               <span className="inline-block px-2.5 py-1 rounded-lg bg-[var(--bg-tint)] text-xs font-semibold text-indigo-700 dark:text-indigo-300">
                 {displayCategory}
               </span>
-              {isDemo && (
-                <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-medium">
-                  Sample preview
-                </span>
-              )}
             </div>
             <h1 className="text-2xl font-bold">{displayTitle}</h1>
             <p className="text-sm text-[var(--text-muted)] leading-relaxed">
@@ -501,62 +483,61 @@ export default function ProductDetailsPage() {
           </span>
         </div>
 
-        {!isDemo &&
-          (session?.user ? (
-            <form
-              onSubmit={handleSubmitReview}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Write a Review</h3>
-                <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => setRating(n)}
-                      aria-label={`Rate ${n} stars`}
-                      className="p-0.5 cursor-pointer"
-                    >
-                      <Star
-                        className={`w-4 h-4 ${
-                          n <= rating
-                            ? "text-amber-500 fill-amber-500"
-                            : "text-[var(--text-muted)]"
-                        }`}
-                      />
-                    </button>
-                  ))}
-                </div>
+        {session?.user ? (
+          <form
+            onSubmit={handleSubmitReview}
+            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Write a Review</h3>
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setRating(n)}
+                    aria-label={`Rate ${n} stars`}
+                    className="p-0.5 cursor-pointer"
+                  >
+                    <Star
+                      className={`w-4 h-4 ${
+                        n <= rating
+                          ? "text-amber-500 fill-amber-500"
+                          : "text-[var(--text-muted)]"
+                      }`}
+                    />
+                  </button>
+                ))}
               </div>
-              <textarea
-                rows={3}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Share your feedback about this product..."
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-sm focus:outline-none focus:border-indigo-500"
-              />
-              <button
-                type="submit"
-                disabled={submittingReview}
-                className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
-              >
-                {submittingReview ? "Submitting..." : "Submit Review"}
-              </button>
-            </form>
-          ) : (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <p className="text-sm text-[var(--text-muted)]">
-                Log in to write a verified review for this product.
-              </p>
-              <Link
-                href={loginRedirectHref}
-                className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white shrink-0 transition"
-              >
-                Log in to review
-              </Link>
             </div>
-          ))}
+            <textarea
+              rows={3}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Share your feedback about this product..."
+              className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-sm focus:outline-none focus:border-indigo-500"
+            />
+            <button
+              type="submit"
+              disabled={submittingReview}
+              className="h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white disabled:opacity-60 cursor-pointer"
+            >
+              {submittingReview ? "Submitting..." : "Submit Review"}
+            </button>
+          </form>
+        ) : (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <p className="text-sm text-[var(--text-muted)]">
+              Log in to write a verified review for this product.
+            </p>
+            <Link
+              href={loginRedirectHref}
+              className="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white shrink-0 transition"
+            >
+              Log in to review
+            </Link>
+          </div>
+        )}
 
         {reviews.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">
