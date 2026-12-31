@@ -164,6 +164,9 @@ export default function AdminProductsPage() {
     const thumbnail = newAffiliate.thumbnail.trim();
     const description = newAffiliate.description.trim();
     const price = Number(newAffiliate.price) || 0;
+    const resolvedThumbnail =
+      thumbnail ||
+      "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80";
 
     if (!title || !affiliateUrl) {
       toast.error("Title and Affiliate URL are required.");
@@ -186,9 +189,9 @@ export default function AdminProductsPage() {
           categoryName: newAffiliate.category.trim() || "AI Tools",
           category: newAffiliate.category.trim() || "AI Tools",
           price,
-          thumbnail:
-            thumbnail ||
-            "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1200&q=80",
+          stock: 999,
+          thumbnail: resolvedThumbnail,
+          imageUrl: resolvedThumbnail,
           shortDescription: description || "Curated partner affiliate deal.",
           fullDescription: description || "Curated partner affiliate deal.",
           description: description || "Curated partner affiliate deal.",
