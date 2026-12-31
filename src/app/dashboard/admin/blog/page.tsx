@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from "react";
 import Link from "next/link";
 import { Plus, Pencil, Trash2, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
@@ -15,13 +21,34 @@ interface AdminBlog {
   slug: string;
   excerpt?: string;
   coverImage?: string;
-  body: string;
+  content?: string;
+  body?: string;
+  category?: string;
+  tags?: string[];
+  seoTitle?: string;
+  seoDescription?: string;
   metaTitle?: string;
   metaDescription?: string;
   ctaLabel?: string;
   ctaUrl?: string;
-  relatedProductId?: string;
+  relatedProductId?: string | { _id?: string } | null;
+  relatedProduct?: {
+    _id?: string;
+    title?: string;
+    name?: string;
+    thumbnail?: string;
+    imageUrl?: string;
+  } | null;
   status: "draft" | "published";
+}
+
+interface ProductOption {
+  _id: string;
+  title?: string;
+  name?: string;
+  slug?: string;
+  thumbnail?: string;
+  imageUrl?: string;
 }
 
 const EMPTY_FORM = {
@@ -30,6 +57,8 @@ const EMPTY_FORM = {
   excerpt: "",
   coverImage: "",
   body: "",
+  category: "Reviews",
+  tagsInput: "",
   metaTitle: "",
   metaDescription: "",
   ctaLabel: "Get Deal",
@@ -55,14 +84,48 @@ function extractBlogList(res: unknown): AdminBlog[] {
   return [];
 }
 
+function extractProductList(res: unknown): ProductOption[] {
+  if (Array.isArray(res)) return res as ProductOption[];
+  if (res && typeof res === "object") {
+    const obj = res as { data?: ProductOption[]; products?: ProductOption[] };
+    return obj.data || obj.products || [];
+  }
+  return [];
+}
+
+function resolveProductId(rel: AdminBlog["relatedProductId"]): string {
+  if (!rel) return "";
+  if (typeof rel === "string") return rel;
+  return rel._id || "";
+}
+
 export default function AdminBlogPage() {
   const [posts, setPosts] = useState<AdminBlog[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<AdminBlog | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdminBlog | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const productMap = useMemo(() => {
+    const map = new Map<string, ProductOption>();
+    for (const p of products) {
+      if (p._id) map.set(p._id, p);
+    }
+    return map;
+  }, [products]);
+
+  const selectedProduct = form.relatedProductId
+    ? productMap.get(form.relatedProductId) || null
+    : null;
+
+  const effectiveCoverPreview =
+    form.coverImage.trim() ||
+    selectedProduct?.thumbnail ||
+    selectedProduct?.imageUrl ||
+    "";
 
   const refreshPosts = useCallback(async () => {
     try {
@@ -82,11 +145,18 @@ export default function AdminBlogPage() {
 
     async function load() {
       try {
-        const res = await apiFetch<
-          { data?: AdminBlog[]; blogs?: AdminBlog[] } | AdminBlog[]
-        >("/api/blogs");
+        const [blogsRes, productsRes] = await Promise.all([
+          apiFetch<{ data?: AdminBlog[]; blogs?: AdminBlog[] } | AdminBlog[]>(
+            "/api/blogs",
+          ),
+          apiFetch<
+            | { data?: ProductOption[]; products?: ProductOption[] }
+            | ProductOption[]
+          >("/api/products").catch(() => []),
+        ]);
         if (!active) return;
-        setPosts(extractBlogList(res));
+        setPosts(extractBlogList(blogsRes));
+        setProducts(extractProductList(productsRes));
       } catch {
         if (active) setPosts([]);
       } finally {
@@ -108,17 +178,20 @@ export default function AdminBlogPage() {
 
   function openEdit(post: AdminBlog) {
     setEditing(post);
+    const linkedId = resolveProductId(post.relatedProductId);
     setForm({
       title: post.title || "",
       slug: post.slug || "",
       excerpt: post.excerpt || "",
       coverImage: post.coverImage || "",
-      body: post.body || "",
-      metaTitle: post.metaTitle || "",
-      metaDescription: post.metaDescription || "",
+      body: post.content || post.body || "",
+      category: post.category || "Reviews",
+      tagsInput: Array.isArray(post.tags) ? post.tags.join(", ") : "",
+      metaTitle: post.seoTitle || post.metaTitle || "",
+      metaDescription: post.seoDescription || post.metaDescription || "",
       ctaLabel: post.ctaLabel || "Get Deal",
       ctaUrl: post.ctaUrl || "",
-      relatedProductId: post.relatedProductId || "",
+      relatedProductId: linkedId,
       status: post.status || "draft",
     });
     setModalOpen(true);
@@ -139,10 +212,28 @@ export default function AdminBlogPage() {
     });
 
     try {
+      const tags = form.tagsInput
+        .split(",")
+        .map((t) => t.trim())
+        .filter(Boolean);
+
       const payload = {
-        ...form,
         title: form.title.trim(),
         slug: form.slug.trim() || toSlug(form.title),
+        excerpt: form.excerpt.trim(),
+        coverImage: form.coverImage.trim(),
+        body: form.body,
+        content: form.body,
+        category: form.category.trim() || "Reviews",
+        tags,
+        metaTitle: form.metaTitle.trim(),
+        metaDescription: form.metaDescription.trim(),
+        seoTitle: form.metaTitle.trim(),
+        seoDescription: form.metaDescription.trim(),
+        ctaLabel: form.ctaLabel.trim() || "Get Deal",
+        ctaUrl: form.ctaUrl.trim(),
+        relatedProductId: form.relatedProductId || null,
+        status: form.status,
       };
 
       if (editing) {
@@ -218,6 +309,7 @@ export default function AdminBlogPage() {
               <thead className="bg-[var(--bg-tint)] text-[var(--text-muted)] text-xs uppercase">
                 <tr>
                   <th className="px-5 py-3">Title</th>
+                  <th className="px-5 py-3">Category</th>
                   <th className="px-5 py-3">Slug</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3 text-right">Actions</th>
@@ -227,6 +319,9 @@ export default function AdminBlogPage() {
                 {posts.map((post) => (
                   <tr key={post._id}>
                     <td className="px-5 py-4 font-semibold">{post.title}</td>
+                    <td className="px-5 py-4 text-[var(--text-muted)]">
+                      {post.category || "Reviews"}
+                    </td>
                     <td className="px-5 py-4 text-[var(--text-muted)]">
                       /blog/{post.slug}
                     </td>
@@ -319,17 +414,32 @@ export default function AdminBlogPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Cover Image URL
+                  Category
                 </label>
                 <input
-                  type="url"
-                  value={form.coverImage}
+                  type="text"
+                  value={form.category}
                   onChange={(e) =>
-                    setForm((prev) => ({ ...prev, coverImage: e.target.value }))
+                    setForm((prev) => ({ ...prev, category: e.target.value }))
                   }
+                  placeholder="Reviews"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Tags (comma separated)
+                </label>
+                <input
+                  type="text"
+                  value={form.tagsInput}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, tagsInput: e.target.value }))
+                  }
+                  placeholder="ai, saas, deal"
                   className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
                 />
               </div>
@@ -350,6 +460,60 @@ export default function AdminBlogPage() {
                 </select>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Cover Image URL
+                </label>
+                <input
+                  type="url"
+                  value={form.coverImage}
+                  onChange={(e) =>
+                    setForm((prev) => ({ ...prev, coverImage: e.target.value }))
+                  }
+                  placeholder="Leave blank to use linked product thumbnail"
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Related Product
+                </label>
+                <select
+                  value={form.relatedProductId}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      relatedProductId: e.target.value,
+                    }))
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                >
+                  <option value="">None</option>
+                  {products.map((prod) => (
+                    <option key={prod._id} value={prod._id}>
+                      {prod.title || prod.name || prod.slug || prod._id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {effectiveCoverPreview && (
+              <div className="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                <img
+                  src={effectiveCoverPreview}
+                  alt="Cover preview"
+                  className="w-16 h-12 rounded-lg object-cover shrink-0"
+                />
+                <div className="text-xs text-[var(--text-muted)] truncate">
+                  {form.coverImage.trim()
+                    ? "Manual cover image selected"
+                    : "Using linked product thumbnail fallback"}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-medium mb-1">
@@ -380,24 +544,7 @@ export default function AdminBlogPage() {
               />
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-xs font-medium mb-1">
-                  Related Product ID
-                </label>
-                <input
-                  type="text"
-                  value={form.relatedProductId}
-                  onChange={(e) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      relatedProductId: e.target.value,
-                    }))
-                  }
-                  placeholder="Optional"
-                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
-                />
-              </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-medium mb-1">
                   CTA Button Label
