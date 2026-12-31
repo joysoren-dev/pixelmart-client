@@ -22,6 +22,7 @@ import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import EmptyState from "@/components/shared/EmptyState";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
+const FALLBACK_IMAGE = "/images/affiliate-placeholder.svg";
 
 function toSafeNumber(value: unknown, fallback = 0): number {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -30,6 +31,16 @@ function toSafeNumber(value: unknown, fallback = 0): number {
     if (Number.isFinite(parsed)) return parsed;
   }
   return fallback;
+}
+
+function toSafeImageUrl(value: unknown): string {
+  if (typeof value !== "string") return FALLBACK_IMAGE;
+  const trimmed = value.trim();
+  if (!trimmed) return FALLBACK_IMAGE;
+  if (trimmed.startsWith("/") || /^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+  return FALLBACK_IMAGE;
 }
 
 interface ProductReviewItem {
@@ -50,6 +61,7 @@ export default function ProductDetailsPage() {
   const [product, setProduct] = useState<ProductItem | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [imgSrc, setImgSrc] = useState<string>(FALLBACK_IMAGE);
   const [wishlisted, setWishlisted] = useState(false);
   const [wishlistBusy, setWishlistBusy] = useState(false);
   const [reviews, setReviews] = useState<ProductReviewItem[]>([]);
@@ -94,17 +106,25 @@ export default function ProductDetailsPage() {
               ? data.data
               : (data as ProductItem);
 
-        if (!item || (!item._id && !item.name)) {
+        const rawItem = item as unknown as Record<string, unknown>;
+        const titleOrName =
+          (typeof item?.title === "string" && item.title.trim()) ||
+          (typeof item?.name === "string" && item.name.trim()) ||
+          (typeof rawItem?.name === "string" && rawItem.name.trim());
+
+        if (!item || (!item._id && !titleOrName)) {
           throw new Error("Empty product payload");
         }
 
         setProduct(item);
+        setImgSrc(toSafeImageUrl(item.thumbnail || item.imageUrl));
         setIsDemo(false);
       } catch {
         if (!active) return;
         const demoItem = id ? findDemoProduct(id) : undefined;
         if (demoItem) {
           setProduct(demoItem);
+          setImgSrc(toSafeImageUrl(demoItem.thumbnail || demoItem.imageUrl));
           setIsDemo(true);
         } else {
           setProduct(null);
@@ -164,11 +184,28 @@ export default function ProductDetailsPage() {
   }
 
   const rawProduct = product as unknown as Record<string, unknown>;
-  const isAffiliate =
-    rawProduct.productType === "affiliate" &&
-    typeof rawProduct.affiliateUrl === "string" &&
-    rawProduct.affiliateUrl.trim().length > 0;
+  const displayTitle =
+    (typeof product.title === "string" && product.title.trim()) ||
+    (typeof product.name === "string" && product.name.trim()) ||
+    "Untitled Deal";
+
+  const categoryObj =
+    typeof product.categoryId === "object" && product.categoryId !== null
+      ? product.categoryId.name
+      : undefined;
+  const displayCategory =
+    (typeof product.categoryName === "string" && product.categoryName.trim()) ||
+    (typeof product.category === "string" && product.category.trim()) ||
+    categoryObj ||
+    "AI Tools";
+
   const affiliateUrl = String(rawProduct.affiliateUrl || "").trim();
+  const isAffiliate =
+    affiliateUrl.length > 0 &&
+    (rawProduct.productType === "affiliate" ||
+      rawProduct.fileType === "external link" ||
+      /^https?:\/\//i.test(affiliateUrl));
+
   const ratingValue = toSafeNumber(
     product.averageRating ?? rawProduct.rating,
     0,
@@ -188,6 +225,9 @@ export default function ProductDetailsPage() {
   ).trim();
   const fileType = String(rawProduct.fileType || "").trim();
   const fileSize = String(rawProduct.fileSize || "").trim();
+  const showFileMeta =
+    (fileType && fileType.toLowerCase() !== "external link") ||
+    Boolean(fileSize);
   const tags = Array.isArray(rawProduct.tags)
     ? rawProduct.tags.map((t) => String(t)).filter(Boolean)
     : [];
@@ -311,8 +351,11 @@ export default function ProductDetailsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
           <img
-            src={product.thumbnail || "/placeholder-product.png"}
-            alt={product.name || "Digital asset"}
+            src={imgSrc}
+            alt={displayTitle}
+            onError={() => {
+              if (imgSrc !== FALLBACK_IMAGE) setImgSrc(FALLBACK_IMAGE);
+            }}
             className="w-full aspect-[16/10] object-cover"
           />
         </div>
@@ -321,7 +364,7 @@ export default function ProductDetailsPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-block px-2.5 py-1 rounded-lg bg-[var(--bg-tint)] text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                {product.categoryName || fileType || "Digital Asset"}
+                {displayCategory}
               </span>
               {isDemo && (
                 <span className="inline-block px-2.5 py-1 rounded-lg bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-medium">
@@ -329,7 +372,7 @@ export default function ProductDetailsPage() {
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-bold">{product.name}</h1>
+            <h1 className="text-2xl font-bold">{displayTitle}</h1>
             <p className="text-sm text-[var(--text-muted)] leading-relaxed">
               {product.fullDescription ||
                 rawProduct.description?.toString() ||
@@ -361,11 +404,18 @@ export default function ProductDetailsPage() {
             </span>
           </div>
 
-          {(fileType || fileSize) && (
+          {showFileMeta && (
             <div className="flex flex-wrap items-center gap-4 text-xs text-[var(--text-muted)]">
               <span className="inline-flex items-center gap-1.5">
                 <FileArchive className="w-4 h-4" />
-                {[fileType, fileSize].filter(Boolean).join(" • ")}
+                {[
+                  fileType && fileType.toLowerCase() !== "external link"
+                    ? fileType
+                    : "",
+                  fileSize,
+                ]
+                  .filter(Boolean)
+                  .join(" • ")}
               </span>
             </div>
           )}

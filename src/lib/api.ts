@@ -27,9 +27,12 @@ export interface ApiUser {
 export interface ProductItem {
   _id: string;
   name: string;
+  title?: string;
   shortDescription: string;
   fullDescription?: string;
+  description?: string;
   thumbnail: string;
+  imageUrl?: string;
   previewImages?: string[];
   fileType?: string;
   fileSize?: string;
@@ -38,6 +41,9 @@ export interface ProductItem {
   tags?: string[];
   categoryId?: string | { _id: string; name: string; slug: string };
   categoryName?: string;
+  category?: string;
+  productType?: "native" | "affiliate" | string;
+  affiliateUrl?: string;
   sellerId?: string | { _id: string; name: string; image?: string };
   sellerName?: string;
   status?: "pending" | "approved" | "rejected" | "archived";
