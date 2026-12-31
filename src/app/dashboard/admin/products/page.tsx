@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Check, X, Archive, Trash2, Link2, Eraser, Plus } from "lucide-react";
+import {
+  Check,
+  X,
+  Archive,
+  Trash2,
+  Link2,
+  Eraser,
+  Plus,
+  Pencil,
+} from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch, type ProductItem } from "@/lib/api";
 import { TableSkeleton } from "@/components/shared/Skeletons";
@@ -18,19 +27,21 @@ interface AdminProduct extends ProductItem {
   affiliateUrl?: string;
 }
 
-interface NewAffiliateForm {
+interface ProductFormState {
   title: string;
   category: string;
   price: string;
+  discountPrice: string;
   thumbnail: string;
   affiliateUrl: string;
   description: string;
 }
 
-const EMPTY_AFFILIATE_FORM: NewAffiliateForm = {
+const EMPTY_AFFILIATE_FORM: ProductFormState = {
   title: "",
   category: "AI Tools",
   price: "0",
+  discountPrice: "",
   thumbnail: "",
   affiliateUrl: "",
   description: "",
@@ -78,9 +89,12 @@ export default function AdminProductsPage() {
     null,
   );
   const [affiliateUrlInput, setAffiliateUrlInput] = useState("");
+  const [editTarget, setEditTarget] = useState<AdminProduct | null>(null);
+  const [editForm, setEditForm] =
+    useState<ProductFormState>(EMPTY_AFFILIATE_FORM);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [newAffiliate, setNewAffiliate] =
-    useState<NewAffiliateForm>(EMPTY_AFFILIATE_FORM);
+    useState<ProductFormState>(EMPTY_AFFILIATE_FORM);
   const [deleteTarget, setDeleteTarget] = useState<AdminProduct | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -103,6 +117,90 @@ export default function AdminProductsPage() {
       active = false;
     };
   }, []);
+
+  function openEditModal(p: AdminProduct) {
+    const raw = p as unknown as Record<string, unknown>;
+    setEditTarget(p);
+    setEditForm({
+      title: getProductTitle(p),
+      category: String(p.categoryName || p.category || "AI Tools"),
+      price: String(p.price ?? 0),
+      discountPrice:
+        p.discountPrice !== undefined && p.discountPrice !== null
+          ? String(p.discountPrice)
+          : "",
+      thumbnail: String(p.thumbnail || p.imageUrl || ""),
+      affiliateUrl: String(p.affiliateUrl || ""),
+      description: String(
+        p.fullDescription || raw.description || p.shortDescription || "",
+      ),
+    });
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault();
+    if (!editTarget || busy) return;
+
+    const title = editForm.title.trim();
+    const affiliateUrl = editForm.affiliateUrl.trim();
+    if (!title) {
+      toast.error("Product title is required.");
+      return;
+    }
+    if (affiliateUrl && !/^https?:\/\//i.test(affiliateUrl)) {
+      toast.error("Enter a valid http:// or https:// Affiliate URL.");
+      return;
+    }
+
+    setBusy(true);
+    const toastId = `prod-edit-${editTarget._id}`;
+    toast.loading("Saving product changes...", { id: toastId });
+
+    try {
+      const payload: Record<string, unknown> = {
+        name: title,
+        title,
+        categoryName: editForm.category.trim() || "AI Tools",
+        category: editForm.category.trim() || "AI Tools",
+        price: Number(editForm.price) || 0,
+        thumbnail: editForm.thumbnail.trim(),
+        imageUrl: editForm.thumbnail.trim(),
+        shortDescription: editForm.description.trim().slice(0, 180),
+        fullDescription: editForm.description.trim(),
+        description: editForm.description.trim(),
+        affiliateUrl,
+      };
+      if (editForm.discountPrice.trim() !== "") {
+        payload.discountPrice = Number(editForm.discountPrice) || 0;
+      }
+
+      const res = await apiFetch<{
+        data?: AdminProduct;
+        product?: AdminProduct;
+      }>(`/api/products/${editTarget._id}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      });
+
+      const updatedItem = res?.data || res?.product;
+      setProducts((prev) =>
+        prev.map((p) =>
+          p._id === editTarget._id
+            ? { ...p, ...payload, ...(updatedItem || {}) }
+            : p,
+        ),
+      );
+      toast.success("Product updated.", { id: toastId });
+      setEditTarget(null);
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Product update failed.",
+        { id: toastId },
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function updateStatus(
     productId: string,
@@ -314,8 +412,8 @@ export default function AdminProductsPage() {
             Products Moderation
           </h1>
           <p className="text-sm text-[var(--text-muted)]">
-            Approve pending submissions, reject with a reason, manage affiliate
-            URLs, or add new affiliate deals.
+            Approve, edit details &amp; Markdown descriptions, manage affiliate
+            URLs, or add new deals.
           </p>
         </div>
 
@@ -401,6 +499,15 @@ export default function AdminProductsPage() {
                           <button
                             type="button"
                             disabled={busy}
+                            onClick={() => openEditModal(p)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-500/30 text-indigo-700 dark:text-indigo-300 text-xs disabled:opacity-50 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
                             onClick={() => updateStatus(p._id, "approved")}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs disabled:opacity-50 cursor-pointer"
                           >
@@ -472,6 +579,162 @@ export default function AdminProductsPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {editTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEdit}
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4"
+          >
+            <h2 className="text-lg font-bold">
+              Edit Product — &ldquo;{getProductTitle(editTarget)}&rdquo;
+            </h2>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Product Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editForm.title}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, title: e.target.value }))
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Category
+                  </label>
+                  <input
+                    type="text"
+                    value={editForm.category}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        category: e.target.value,
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Price (USD)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editForm.price}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        price: e.target.value,
+                      }))
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium mb-1">
+                    Discount Price
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={editForm.discountPrice}
+                    onChange={(e) =>
+                      setEditForm((prev) => ({
+                        ...prev,
+                        discountPrice: e.target.value,
+                      }))
+                    }
+                    placeholder="Optional"
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Thumbnail URL
+                </label>
+                <input
+                  type="url"
+                  value={editForm.thumbnail}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      thumbnail: e.target.value,
+                    }))
+                  }
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Affiliate URL
+                </label>
+                <input
+                  type="url"
+                  value={editForm.affiliateUrl}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      affiliateUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://..."
+                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium mb-1">
+                  Description (supports ## headings, - bullet lists, **bold**,
+                  [link](url))
+                </label>
+                <textarea
+                  rows={8}
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                  className="w-full p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="px-4 py-2 rounded-xl border border-[var(--border-subtle)] text-sm cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy}
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm disabled:opacity-60 cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
@@ -580,10 +843,10 @@ export default function AdminProductsPage() {
 
               <div>
                 <label className="block text-xs font-medium mb-1">
-                  Description
+                  Description (Markdown supported)
                 </label>
                 <textarea
-                  rows={3}
+                  rows={4}
                   value={newAffiliate.description}
                   onChange={(e) =>
                     setNewAffiliate((prev) => ({
@@ -591,7 +854,7 @@ export default function AdminProductsPage() {
                       description: e.target.value,
                     }))
                   }
-                  placeholder="Short summary of the deal..."
+                  placeholder="## Why buy?&#10;- Feature one&#10;- Feature two"
                   className="w-full p-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm"
                 />
               </div>

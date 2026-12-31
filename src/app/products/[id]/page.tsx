@@ -19,6 +19,7 @@ import { useApp } from "@/components/providers/AppProviders";
 import { useSession } from "@/lib/auth-client";
 import LoadingSpinner from "@/components/shared/LoadingSpinner";
 import EmptyState from "@/components/shared/EmptyState";
+import MarkdownContent from "@/components/shared/MarkdownContent";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 const FALLBACK_IMAGE = "/images/affiliate-placeholder.svg";
@@ -40,6 +41,21 @@ function toSafeImageUrl(value: unknown): string {
     return trimmed;
   }
   return FALLBACK_IMAGE;
+}
+
+function extractProductList(payload: unknown): ProductItem[] {
+  if (Array.isArray(payload)) return payload as ProductItem[];
+  if (payload && typeof payload === "object") {
+    const obj = payload as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as ProductItem[];
+    if (Array.isArray(obj.products)) return obj.products as ProductItem[];
+    if (obj.data && typeof obj.data === "object") {
+      const inner = obj.data as Record<string, unknown>;
+      if (Array.isArray(inner.products)) return inner.products as ProductItem[];
+      if (Array.isArray(inner.items)) return inner.items as ProductItem[];
+    }
+  }
+  return [];
 }
 
 interface ProductReviewItem {
@@ -71,6 +87,7 @@ export default function ProductDetailsPage() {
   const { data: session } = useSession();
 
   const [product, setProduct] = useState<ProductItem | null>(null);
+  const [relatedProducts, setRelatedProducts] = useState<ProductItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [imgSrc, setImgSrc] = useState<string>(FALLBACK_IMAGE);
   const [wishlisted, setWishlisted] = useState(false);
@@ -124,6 +141,36 @@ export default function ProductDetailsPage() {
 
         setProduct(item);
         setImgSrc(toSafeImageUrl(item.thumbnail || item.imageUrl));
+
+        // Fetch related deals (same category first, then others)
+        try {
+          const allRes = await apiFetch<unknown>(
+            "/api/products?status=approved&page=1&limit=24",
+          );
+          if (!active) return;
+          const allItems = extractProductList(allRes).filter(
+            (p) => String(p._id) !== String(item._id || id),
+          );
+          const currentCat = String(
+            item.categoryName || item.category || "",
+          ).toLowerCase();
+
+          const sameCat = allItems.filter(
+            (p) =>
+              currentCat &&
+              String(p.categoryName || p.category || "").toLowerCase() ===
+                currentCat,
+          );
+          const others = allItems.filter(
+            (p) =>
+              !currentCat ||
+              String(p.categoryName || p.category || "").toLowerCase() !==
+                currentCat,
+          );
+          setRelatedProducts([...sameCat, ...others].slice(0, 4));
+        } catch {
+          if (active) setRelatedProducts([]);
+        }
       } catch {
         if (!active) return;
         setProduct(null);
@@ -211,6 +258,12 @@ export default function ProductDetailsPage() {
     (typeof product.category === "string" && product.category.trim()) ||
     categoryObj ||
     "AI Tools";
+
+  const descriptionText =
+    product.fullDescription ||
+    rawProduct.description?.toString() ||
+    product.shortDescription ||
+    "";
 
   const affiliateUrl = String(rawProduct.affiliateUrl || "").trim();
   const isAffiliate =
@@ -379,12 +432,7 @@ export default function ProductDetailsPage() {
               </span>
             </div>
             <h1 className="text-2xl font-bold">{displayTitle}</h1>
-            <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-              {product.fullDescription ||
-                rawProduct.description?.toString() ||
-                product.shortDescription ||
-                ""}
-            </p>
+            <MarkdownContent content={descriptionText} />
           </div>
 
           <div className="flex flex-wrap items-center gap-4 text-sm">
@@ -591,6 +639,78 @@ export default function ProductDetailsPage() {
           </div>
         )}
       </section>
+
+      {relatedProducts.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold">Related Deals</h2>
+            <Link
+              href="/explore"
+              className="text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+            >
+              Browse all
+            </Link>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {relatedProducts.map((rel) => {
+              const relRaw = rel as unknown as Record<string, unknown>;
+              const relTitle =
+                rel.title || rel.name || String(relRaw.title || "Deal");
+              const relPrice = toSafeNumber(rel.discountPrice ?? rel.price, 0);
+              const relImg = toSafeImageUrl(rel.thumbnail || rel.imageUrl);
+              const relAff = String(relRaw.affiliateUrl || "").trim();
+
+              return (
+                <article
+                  key={rel._id}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden flex flex-col justify-between"
+                >
+                  <div>
+                    <Link href={`/products/${rel._id}`}>
+                      <img
+                        src={relImg}
+                        alt={relTitle}
+                        className="w-full aspect-[16/10] object-cover"
+                      />
+                    </Link>
+                    <div className="p-4 space-y-1">
+                      <Link
+                        href={`/products/${rel._id}`}
+                        className="font-semibold text-sm line-clamp-2 hover:text-indigo-600"
+                      >
+                        {relTitle}
+                      </Link>
+                      <p className="text-sm font-bold text-[var(--text-primary)]">
+                        ${relPrice.toFixed(2)}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="px-4 pb-4">
+                    {relAff ? (
+                      <a
+                        href={relAff}
+                        target="_blank"
+                        rel="noopener noreferrer sponsored"
+                        className="inline-flex items-center justify-center gap-1.5 w-full h-9 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-medium text-white transition"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        Get Deal
+                      </a>
+                    ) : (
+                      <Link
+                        href={`/products/${rel._id}`}
+                        className="inline-flex items-center justify-center w-full h-9 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-medium text-white transition"
+                      >
+                        View Product
+                      </Link>
+                    )}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
