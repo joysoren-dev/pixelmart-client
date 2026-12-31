@@ -24,6 +24,7 @@ function normalizeProducts(payload: unknown): ProductItem[] {
   if (Array.isArray(payload)) return payload as ProductItem[];
   if (payload && typeof payload === "object") {
     const obj = payload as Record<string, unknown>;
+    if (Array.isArray(obj.data)) return obj.data as ProductItem[];
     if (Array.isArray(obj.products)) return obj.products as ProductItem[];
     if (Array.isArray(obj.items)) return obj.items as ProductItem[];
     if (obj.data && typeof obj.data === "object") {
@@ -41,13 +42,15 @@ function normalizeReviews(payload: unknown): HomeReview[] {
   const rawList = Array.isArray(payload)
     ? payload
     : payload && typeof payload === "object"
-      ? ((payload as Record<string, unknown>).reviews ??
-        (payload as Record<string, unknown>).items ??
-        (
-          (payload as Record<string, unknown>).data as
-            | Record<string, unknown>
-            | undefined
-        )?.reviews)
+      ? Array.isArray((payload as Record<string, unknown>).data)
+        ? (payload as Record<string, unknown>).data
+        : ((payload as Record<string, unknown>).reviews ??
+          (payload as Record<string, unknown>).items ??
+          (
+            (payload as Record<string, unknown>).data as
+              | Record<string, unknown>
+              | undefined
+          )?.reviews)
       : null;
 
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
