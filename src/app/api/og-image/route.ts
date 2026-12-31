@@ -1,6 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 
-export const dynamic = "force-dynamic";
 
 function isBlockedHost(hostname: string): boolean {
   const h = hostname.toLowerCase();

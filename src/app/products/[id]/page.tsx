@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -51,6 +51,19 @@ interface ProductReviewItem {
   createdAt?: string;
 }
 
+function normalizeReviews(payload: unknown): ProductReviewItem[] {
+  if (Array.isArray(payload)) return payload as ProductReviewItem[];
+  if (payload && typeof payload === "object") {
+    const obj = payload as {
+      data?: ProductReviewItem[];
+      reviews?: ProductReviewItem[];
+    };
+    if (Array.isArray(obj.data)) return obj.data;
+    if (Array.isArray(obj.reviews)) return obj.reviews;
+  }
+  return [];
+}
+
 export default function ProductDetailsPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -67,28 +80,23 @@ export default function ProductDetailsPage() {
   const [comment, setComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  const loadReviews = useCallback(async () => {
+  const fetchReviews = useCallback(async () => {
     if (!id) return;
     try {
       const res = await apiFetch<
         | { data?: ProductReviewItem[]; reviews?: ProductReviewItem[] }
         | ProductReviewItem[]
       >(`/api/reviews/product/${id}`);
-      const list = Array.isArray(res)
-        ? res
-        : Array.isArray(res?.data)
-          ? res.data
-          : Array.isArray(res?.reviews)
-            ? res.reviews
-            : [];
-      setReviews(list);
+      setReviews(normalizeReviews(res));
     } catch {
       setReviews([]);
     }
   }, [id]);
 
   useEffect(() => {
+    if (!id) return;
     let active = true;
+
     async function load() {
       setLoading(true);
       try {
@@ -124,15 +132,31 @@ export default function ProductDetailsPage() {
       }
     }
 
-    if (id) load();
+    void load();
     return () => {
       active = false;
     };
   }, [id]);
 
   useEffect(() => {
-    loadReviews();
-  }, [loadReviews]);
+    if (!id) return;
+    let active = true;
+
+    apiFetch<
+      | { data?: ProductReviewItem[]; reviews?: ProductReviewItem[] }
+      | ProductReviewItem[]
+    >(`/api/reviews/product/${id}`)
+      .then((res) => {
+        if (active) setReviews(normalizeReviews(res));
+      })
+      .catch(() => {
+        if (active) setReviews([]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [id]);
 
   const pricing = useMemo(() => {
     if (!product) {
@@ -310,7 +334,7 @@ export default function ProductDetailsPage() {
       toast.success("Review submitted!");
       setComment("");
       setRating(5);
-      await loadReviews();
+      await fetchReviews();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Failed to submit review";
